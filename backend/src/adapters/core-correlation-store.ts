@@ -10,6 +10,7 @@ import {
 } from "../correlation/service";
 import type { LiveIdentity } from "../identity/contract";
 import { readRiskHistory, recomputeRisk } from "../risk/store";
+import { playbookPlans } from "../playbooks/store";
 import {
 	encodeQueueCursor,
 	historyPageSize,
@@ -102,7 +103,7 @@ async function activeWazuhSource(db: Db, org: string, sourceId: string) {
 
 async function incident(db: Db, org: string, id: string, lock = false) {
 	const result = await db.query<Case>(
-		`SELECT ${caseFields} FROM soc_incidents WHERE organization_id=$1 AND id=$2${lock ? " FOR UPDATE" : ""}`,
+		`SELECT ${caseFields} FROM soc_incidents WHERE organization_id=$1 AND id=$2${lock ? " FOR NO KEY UPDATE" : ""}`,
 		[org, id],
 	);
 	return requireValue(result.rows[0]);
@@ -237,22 +238,35 @@ export function correlationCases(db: Db, transaction: Transaction) {
 			await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 8007))", [org]);
 			return work(client);
 		});
+	const playbooks = playbookPlans({ db, mutate, incident, allowWrite, history });
 
 	return {
+		playbooks,
 		async list(
 			org: string,
 			sort: "risk" | "recent",
 			status?: "open" | "closed",
 			cursor?: QueueCursor,
+			pendingApproval = false,
 		) {
 			const size = 50;
 			const riskOrder = sort === "risk" ? "COALESCE(risk_score,-1)" : "(0::integer)";
 			const filter = status ?? null;
-			if (cursor && (cursor.sort !== sort || cursor.status !== filter))
+			if (
+				cursor &&
+				(cursor.sort !== sort ||
+					cursor.status !== filter ||
+					Boolean(cursor.pending) !== pendingApproval)
+			)
 				throw new DomainError("VALIDATION_ERROR");
+			await playbooks.expireDue(org);
 			const { rows } = await db.query<{
 				revision: string;
-				items: (CaseRow & { cursorTime: string; rank: number })[];
+				items: (CaseRow & {
+					cursorTime: string;
+					rank: number;
+					pendingApproval: boolean;
+				})[];
 			}>(
 				`WITH queue AS (
 				   SELECT COALESCE((SELECT revision FROM soc_queue_revisions WHERE organization_id=$1),
@@ -260,9 +274,13 @@ export function correlationCases(db: Db, transaction: Transaction) {
 				 )
 				 SELECT q.revision, COALESCE((
 				   SELECT jsonb_agg(to_jsonb(p) ORDER BY rank DESC, "createdAt" DESC,id DESC) FROM (
-				     SELECT ${caseReadFields}, ${riskOrder} AS rank,
+				     SELECT ${caseReadFields}, ${riskOrder} AS rank, approvals.pending AS "pendingApproval",
 				       to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorTime"
-				     FROM soc_incidents WHERE organization_id=$1 AND ($3::text IS NULL OR status=$3)
+				     FROM soc_incidents incident CROSS JOIN LATERAL (
+				       SELECT EXISTS (SELECT 1 FROM soc_playbook_plans plan WHERE plan.organization_id=incident.organization_id
+				         AND plan.incident_id=incident.id AND plan.status='pending') AS pending
+				     ) approvals
+				     WHERE organization_id=$1 AND ($3::text IS NULL OR status=$3) AND (NOT $8::boolean OR approvals.pending)
 				     AND ($7::uuid IS NULL OR q.revision=$7)
 				     AND ($4::timestamptz IS NULL OR (${riskOrder},created_at,id)<($2::int,$4,$5::uuid))
 				     ORDER BY ${sort === "risk" ? riskOrder + " DESC," : ""}created_at DESC,id DESC LIMIT $6
@@ -276,6 +294,7 @@ export function correlationCases(db: Db, transaction: Transaction) {
 					cursor?.id ?? null,
 					size + 1,
 					cursor?.revision ?? null,
+					pendingApproval,
 				],
 			);
 			const { revision, items } = rows[0]!;
@@ -292,6 +311,7 @@ export function correlationCases(db: Db, transaction: Transaction) {
 					revision,
 					sort,
 					status: filter,
+					...(pendingApproval && { pending: true as const }),
 				}),
 			);
 			return {
@@ -324,6 +344,7 @@ export function correlationCases(db: Db, transaction: Transaction) {
 		async history(org: string, id: string, kind: "operations" | "risk", before?: string) {
 			await incident(db, org, id);
 			if (kind === "risk") return readRiskHistory(db, org, id, before);
+			await playbooks.expireDue(org);
 			const { rows } = await db.query<{
 				id: string;
 				action: string;

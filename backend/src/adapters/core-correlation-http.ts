@@ -8,6 +8,7 @@ import { runCore } from "../core/runtime";
 import type { LiveIdentity } from "../identity/contract";
 import { fromNodeHeaders } from "../identity/transport";
 import { decodeQueueCursor } from "../correlation/pagination";
+import { PlaybookConflict, playbookCommand } from "../playbooks/store";
 import type { wazuhService } from "../wazuh/service";
 import { WazuhError, type wazuhSourceStore } from "../wazuh/source";
 import { CorrelationConflict, type correlationCases } from "./core-correlation-store";
@@ -23,7 +24,8 @@ const historyBefore = z
 const caseList = z.object({
 	sort: z.enum(["recent", "risk"]).default("recent"),
 	status: z.enum(["open", "closed"]).optional(),
-	cursor: z.string().min(1).max(256).optional(),
+	cursor: z.string().min(1).max(320).optional(),
+	pendingApproval: z.literal("true").optional(),
 });
 const historyQuery = z.object({
 	kind: z.enum(["operations", "risk"]),
@@ -55,6 +57,14 @@ const caseAction = z.discriminatedUnion("action", [
 	z.strictObject({ action: z.literal("attachReport"), reportId: z.uuid() }),
 	z.strictObject({ action: z.literal("attachAlert"), alert: alertKey }),
 ]);
+const classificationKey = z.strictObject({
+	sourceId: z.uuid(),
+	agentId: alertReference.shape.agentId,
+	revision: z.uuid().optional(),
+});
+const classificationInput = classificationKey.extend({
+	classification: z.enum(["ordinary", "critical"]),
+});
 
 function validate<T>(schema: z.ZodType<T>, input: unknown): T {
 	const parsed = schema.safeParse(input);
@@ -89,7 +99,7 @@ export function coreCorrelationRoutes(
 				if (!request.signal.aborted) return res.status(200).json({ success: true, data });
 			} catch (error) {
 				if (request.signal.aborted) return;
-				if (error instanceof CorrelationConflict)
+				if (error instanceof CorrelationConflict || error instanceof PlaybookConflict)
 					return res.status(409).json(errorResponse(error.code, error.message));
 				if (error instanceof WazuhError) {
 					const code = error.code;
@@ -129,11 +139,29 @@ export function coreCorrelationRoutes(
 
 	return [
 		endpoint("get", "cases", (req, actor) => {
-			const { sort, status, cursor } = validate(caseList, req.query);
+			const { sort, status, cursor, pendingApproval } = validate(caseList, req.query);
 			const decoded = cursor ? decodeQueueCursor(cursor) : undefined;
 			if (cursor && !decoded) throw new DomainError("VALIDATION_ERROR");
-			return cases.list(actor.organizationId, sort, status, decoded);
+			return cases.list(
+				actor.organizationId,
+				sort,
+				status,
+				decoded,
+				Boolean(pendingApproval),
+			);
 		}),
+		endpoint("get", "cases/:id/playbooks", (req, actor) =>
+			cases.playbooks.detail(actor, id(req)),
+		),
+		endpoint("post", "cases/:id/playbooks", (req, actor) =>
+			cases.playbooks.change(actor, id(req), validate(playbookCommand, req.body)),
+		),
+		endpoint("get", "assets/classification", (req, actor) =>
+			cases.playbooks.classification(actor, validate(classificationKey, req.query)),
+		),
+		endpoint("post", "assets/classification", (req, actor) =>
+			cases.playbooks.classify(actor, validate(classificationInput, req.body)),
+		),
 		endpoint("get", "cases/:id", (req, actor) => cases.detail(actor.organizationId, id(req))),
 		endpoint("get", "cases/:id/history", (req, actor) => {
 			const { kind, before } = validate(historyQuery, req.query);

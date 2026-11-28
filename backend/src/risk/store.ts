@@ -38,7 +38,7 @@ async function riskInputs(db: Db, org: string, caseId: string): Promise<RiskInpu
 async function refresh(db: Db, org: string, caseId: string, reason: string, fromQueue: boolean) {
 	const scope = [org, caseId];
 	const locked = await db.query<{ status: string }>(
-		"SELECT status FROM soc_incidents WHERE organization_id=$1 AND id=$2 FOR UPDATE",
+		"SELECT status FROM soc_incidents WHERE organization_id=$1 AND id=$2 FOR NO KEY UPDATE",
 		scope,
 	);
 	await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 8009))", [org]);
@@ -129,7 +129,7 @@ export async function processRiskUpdate(transaction: Transaction) {
 		const next = await client.query<{ organization_id: string; id: string }>(
 			`SELECT c.organization_id,c.id FROM soc_risk_updates u JOIN soc_incidents c
 			 ON c.organization_id=u.organization_id AND c.id=u.incident_id
-			 ORDER BY u.organization_id,u.incident_id LIMIT 1 FOR UPDATE OF c SKIP LOCKED`,
+			 ORDER BY u.organization_id,u.incident_id LIMIT 1 FOR NO KEY UPDATE OF c SKIP LOCKED`,
 		);
 		const row = next.rows[0];
 		if (!row) return false;

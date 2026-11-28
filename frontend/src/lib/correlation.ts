@@ -28,6 +28,7 @@ export type Case = {
   riskLevel: string | null;
   riskReasons: { label: string; points: number }[];
   pendingRiskUpdate: boolean;
+  pendingApproval?: boolean;
   evidence?: Evidence[];
   suggestions?: Suggestion[];
 };

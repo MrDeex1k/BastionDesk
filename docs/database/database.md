@@ -3,7 +3,7 @@
 Schemat bieżącej aplikacji składa się z baseline w `database/init-sql/`
 oraz migracji w `database/versioned/`. Same skrypty inicjalizacji nie
 wystarczają do uruchomienia bieżącego stosu. Przed startem zastosuj
-migracje `0001–0010`. [Procedura migracji](migrations.md).
+migracje `0001–0011`. [Procedura migracji](migrations.md).
 
 Compose używa PostgreSQL 19.0. Istniejącą bazę 18 należy przenieść zgodnie
 z [procedurą aktualizacji serwera](../infrastructure/backup.md#aktualizacja-postgresql-18-do-19).
@@ -66,10 +66,12 @@ zweryfikować logowanie i rejestrację. Niejednoznaczne pary
 - ✅ powiązania zgłoszeń z incydentami i wersjonowana historia ryzyka
 
 Pełne dokumenty alertów przechowuje Indexer Wazuh. PostgreSQL zapisuje
-powiązania, potwierdzone zasoby i pochodzenie dowodów. Playbooki, akceptacja
-akcji i ich wycofywanie pozostają na [roadmapie](../future-soar-platform.md).
+powiązania, potwierdzone zasoby i pochodzenie dowodów. Przechowuje również
+wersje playbooków, zatwierdzenia planów analizy i postęp checklist. Wykonanie
+akcji zewnętrznych i ich wycofywanie należą do
+[fazy 10](../future-soar-platform.md#faza-10--kontrolowana-active-response).
 
-## Rozszerzenia baseline po fazach 3–8
+## Rozszerzenia baseline po fazach 3–9
 
 | Migracja | Tabele / przeznaczenie |
 | --- | --- |
@@ -83,6 +85,7 @@ akcji i ich wycofywanie pozostają na [roadmapie](../future-soar-platform.md).
 | `0008_correlation_jobs` | `soc_correlation_jobs`, `soc_suggestions`: trwała korelacja i sugestie. |
 | `0009_correlation_risk` | Wynik i stan oceny w incydencie, `soc_risk_history` i `soc_risk_updates`. |
 | `0010_correlation_queue_revision` | `soc_queue_revisions`: wersja kursora kolejki w obrębie organizacji. |
+| `0011_playbooks` | `soc_playbook_versions`, `soc_playbook_plans`, `soc_playbook_commands`, `soc_asset_classifications` i `soc_asset_classification_history`: wersje, plany, ponowienia i krytyczność zasobów. |
 
 Rejestr `bastiondesk_meta.migrations` przechowuje historię i sumy kontrolne.
 Migracje są wymagane także na świeżej bazie; uruchamia je operator.
@@ -341,8 +344,8 @@ MinIO/S3.
 | `"newStatus"` | `"IncidentStatus"` | Nowy status. |
 | `"changedAt"` | `timestamp` | Czas zmiany; domyślnie `now()`. |
 
-Aktualny audyt rejestruje zmianę statusu. Nie obejmuje jeszcze pełnej historii
-decyzji, akcji automatycznych, approval flow, wyników skanów ani rollbacków.
+Tabela rejestruje zmiany statusu zgłoszeń pracowników. Historia incydentu
+analitycznego, w tym decyzje i postęp playbooków, trafia do `soc_case_history`.
 
 ## Indeksy i relacje
 

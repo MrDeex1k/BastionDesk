@@ -1,0 +1,15 @@
+{
+	"id": "wazuh-alert-verification",
+	"version": 1,
+	"title": "Weryfikacja alertu Wazuh",
+	"trigger": "open-incident-with-wazuh-alerts",
+	"approvalHours": 24,
+	"steps": [
+		{ "id": "alerts", "label": "Przejrzyj alerty i ich reguły detekcji." },
+		{
+			"id": "evidence",
+			"label": "Zweryfikuj zasoby i dostępne dowody, w tym powiązane zgłoszenia."
+		},
+		{ "id": "result", "label": "Zapisz wynik weryfikacji." }
+	]
+}

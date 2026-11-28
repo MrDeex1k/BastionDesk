@@ -1,4 +1,5 @@
 import { AlertTriage } from "./correlation/Triage";
+import { AssetClassification } from "./correlation/AssetClassification";
 import { useId, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { tableFeatures, useTable, type ColumnDef } from "@tanstack/react-table";
@@ -101,6 +102,7 @@ function OrganizationWazuh({ sessionId, organizationId, admin }: Scope & { admin
               sessionId={sessionId}
               organizationId={organizationId}
               revision={source.revision}
+              sourceId={source.sourceId}
               refreshSeconds={status.data.refreshSeconds}
               refreshSource={() => void status.refetch()}
             />
@@ -121,10 +123,12 @@ function AlertsTable({
   sessionId,
   organizationId,
   revision,
+  sourceId,
   refreshSeconds,
   refreshSource,
 }: Scope & {
   revision: string;
+  sourceId?: string;
   refreshSeconds: number;
   refreshSource: () => void;
 }) {
@@ -345,6 +349,7 @@ function AlertsTable({
           <AlertDetails
             organizationId={organizationId}
             revision={revision}
+            sourceId={sourceId}
             alert={selection}
             close={() => setSelection(undefined)}
           />
@@ -357,15 +362,17 @@ function AlertsTable({
 function AlertDetails({
   organizationId,
   revision,
+  sourceId,
   alert,
   close,
 }: {
   organizationId: string;
   revision: string;
+  sourceId?: string;
   alert: WazuhAlert;
   close: () => void;
 }) {
-  const { session } = useAuth();
+  const { session, role } = useAuth();
   const [showJson, setShowJson] = useState(false);
   const { indexName, documentId } = alert;
   const load = (path: string, signal: AbortSignal) =>
@@ -424,6 +431,9 @@ function AlertDetails({
           alert={alert}
           revision={revision}
         />
+        {role === "admin" && sourceId && detail.isSuccess && (
+          <AssetClassification agent={{ sourceId, revision, agentId: alert.agentId }} />
+        )}
         {detail.data?.indicators && <IndicatorList indicators={detail.data.indicators} />}
         {detail.data?.fileObservations && (
           <WazuhFileObservations observations={detail.data.fileObservations} />

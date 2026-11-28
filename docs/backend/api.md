@@ -96,6 +96,7 @@ BastionDesk API jest podzielone na kilka głównych modułów:
   - [Szczegółowe metryki](#szczegółowe-metryki)
 - [Wazuh API](#wazuh-api)
 - [API korelacji](#api-korelacji)
+- [API playbooków](#api-playbooków)
 - [Pobieranie plików](#pobieranie-plików)
 - [Kody błędów](#kody-błędów)
 
@@ -2521,7 +2522,7 @@ i `documentId`, uzyskane ze źródła aktywnej organizacji.
 
 | Trasa | Parametry lub działanie |
 | --- | --- |
-| `GET /cases` | `sort=recent` domyślnie lub `sort=risk`, opcjonalnie `status=open\|closed` oraz `cursor`. Do 50 wyników w odpowiedzi. |
+| `GET /cases` | `sort=recent` domyślnie lub `sort=risk`, opcjonalnie `status=open\|closed` oraz `cursor`. Filtr `pendingApproval=true` zwraca incydenty z oczekującym planem. Wyniki zawierają `pendingApproval`. Do 50 wyników w odpowiedzi. |
 | `GET /cases/:id` | Bieżący stan incydentu, dowody i sugestie. |
 | `GET /cases/:id/history` | `kind=operations\|risk` i opcjonalne `before`. Do 25 wpisów w odpowiedzi. |
 | `GET /reports`, `GET /alerts`, `GET /agents` | Wyszukiwanie z opcjonalnym `query`. |
@@ -2547,3 +2548,29 @@ oznacza, że trzeba pobrać pierwszą stronę z tymi samymi filtrami.
 Akceptacja sugestii z nieaktualną podstawą dopasowania zwraca HTTP 409.
 Zmiana źródła Wazuh podczas potwierdzania zasobu zwraca `409 WAZUH_STALE`.
 W tym przypadku ponownie wybierz agenta z aktualnego źródła.
+
+## API playbooków
+
+Trasy dziedziczą sesję, aktywną organizację i CSRF z API korelacji. Zapis
+planów korzysta z uprawnień edycji incydentu, a decyzja z polityki
+zatwierdzania. Klasyfikacja zasobów wymaga administratora organizacji.
+
+| Trasa pod `/api/correlation` | Parametry lub działanie |
+| --- | --- |
+| `GET /cases/:id/playbooks` | Zwraca `recommendation` z definicją, zakresem i tokenem podglądu lub `null`, a także `active` z zapisanymi planami i uprawnieniem `mayDecide`. |
+| `POST /cases/:id/playbooks` | Przyjmuje `commandId` w formacie UUID i obiekt `command`. Zwraca `data.id` planu. |
+| `GET /assets/classification` | Przyjmuje `sourceId`, `agentId` oraz opcjonalny `revision` i zwraca `classification` lub `null`. |
+| `POST /assets/classification` | Przyjmuje ten sam klucz i `classification` równe `ordinary` albo `critical`. `revision` identyfikuje obowiązującą konfigurację Indexera. Dla zasobu odczytanego z dowodu incydentu wystarczą `sourceId` i `agentId`. |
+
+W poleceniu `submit` podaj `token` z podglądu. Pozostałe polecenia wskazują
+`planId`. Polecenia `approve` i `cancel` wymagają samego identyfikatora.
+`reject` wymaga `reason`, `step` wymaga `stepId` i `value` równego `done`,
+`skipped` albo `null`, a `complete` przyjmuje `note`. Pole `command.action`
+wybiera polecenie.
+
+Ponowienie tego samego `commandId` z tymi samymi danymi zwraca ten sam plan.
+HTTP 409 z kodem `PLAYBOOK_PREVIEW_CHANGED`, `PLAYBOOK_EVIDENCE_BUSY` lub
+`PLAYBOOK_INACTIVE` oznacza, że widok należy odświeżyć. Kod
+`PLAYBOOK_EVIDENCE_BUSY` oznacza trwającą zmianę dowodu. Zdarzenia audytu są
+dostępne w dotychczasowej historii incydentu.
+[Specyfikacja fazy 9](../integrations/stage-9-playbooks-spec.md).

@@ -47,6 +47,12 @@ wraz z dowodami. Kalibracja na oznaczonych danych SOC pozostaje otwarta.
 [Skanowanie YARA](docs/integrations/yara-stage-7-attachments-spec.md) ·
 [Korelacja i ocena ryzyka](docs/integrations/stage-8-correlation-spec.md).
 
+Faza 9 dodaje rekomendację **Weryfikacja alertu Wazuh**, zatwierdzanie planu
+i checklistę do ręcznej realizacji w szczegółach incydentu analitycznego.
+Administrator może oznaczać zasoby jako zwykłe lub krytyczne. Zasób krytyczny
+lub nieznany wymaga decyzji drugiej osoby.
+[Playbooki i zatwierdzanie](docs/integrations/stage-9-playbooks-spec.md).
+
 ## TechStack
 ![TypeScript](https://img.shields.io/badge/typescript-%23007ACC.svg?style=for-the-badge&logo=typescript&logoColor=white) ![Oxc](https://img.shields.io/badge/oxc-%233451b2.svg?style=for-the-badge&logo=oxc&logoColor=white&logoSize=auto) ![Vite](https://img.shields.io/badge/vite-%23646CFF.svg?style=for-the-badge&logo=vite&logoColor=white) ![React](https://img.shields.io/badge/react-%2320232a.svg?style=for-the-badge&logo=react&logoColor=%2361DAFB) ![TailwindCSS](https://img.shields.io/badge/tailwindcss-%2338B2AC.svg?style=for-the-badge&logo=tailwind-css&logoColor=white) ![TanStack Router](https://img.shields.io/badge/TanStack_Router-FF4154?style=for-the-badge&logo=react-router&logoColor=white) ![React Query](https://img.shields.io/badge/-React%20Query-FF4154?style=for-the-badge&logo=react%20query&logoColor=white) ![Express.js](https://img.shields.io/badge/express.js-%23404d59.svg?style=for-the-badge&logo=express&logoColor=%2361DAFB) ![Bun](https://img.shields.io/badge/Bun-%23000000.svg?style=for-the-badge&logo=bun&logoColor=white)
 
@@ -72,7 +78,7 @@ Effect i RabbitMQ. Dokładne wersje określają manifesty i lockfile.
    `POSTGRES_USER=<wartość-z-.env> sh infra/tls/generate-dev-certs.sh`.
 4. Uruchamiamy `docker compose build`.
 5. Uruchamiamy bazę: `docker compose up -d --wait database`.
-6. Wykonujemy `plan` i `apply` migratora do `0010_correlation_queue_revision`
+6. Wykonujemy `plan` i `apply` migratora do `0011_playbooks`
    zgodnie z [instrukcją wdrożenia](docs/infrastructure/deploy.md).
 7. Uruchamiamy `docker compose up` lub `docker compose up -d`, jeśli stack ma działać w tle.
 8. Z aplikacji korzystamy przez `http://localhost:4567` — to jedyny publiczny entrypoint stacka.
@@ -154,7 +160,7 @@ Repozytorium używa jednego kanonicznego rootowego `bun.lock`. Buildy Docker kor
 przez filtrowane workspace’y. Wyjątek: odizolowany probe Elysia 2 w
 `scripts/spikes/elysia2` ma własny lockfile i nie jest częścią builda produkcyjnego.
 
-Przed startem stosu trzeba zastosować migracje `0001–0010`, również na
+Przed startem stosu trzeba zastosować migracje `0001–0011`, również na
 świeżej bazie. Brak wymaganego schematu blokuje start odpowiedniej usługi.
 [Zakres Core i wyniki](docs/backend/phase-3-core.md).
 Faza 4 dodaje worker LLM, RabbitMQ po TLS, retry/DLQ i opcjonalny OTLP.

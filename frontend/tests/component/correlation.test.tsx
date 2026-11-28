@@ -1,7 +1,8 @@
-import { expect, test } from "bun:test";
-import { screen, within } from "@testing-library/react";
+import { beforeEach, expect, test } from "bun:test";
+import { screen, waitFor, within } from "@testing-library/react";
 import { AlertTriage, ReportTriage } from "../../src/components/correlation/Triage";
 import { Cases } from "../../src/components/correlation/Cases";
+import { IncidentPlaybooks } from "../../src/components/correlation/CasePlaybooks";
 import { Suggestions } from "../../src/components/correlation/Controls";
 import { renderApp } from "../support/render";
 import { respond } from "../support/network";
@@ -47,6 +48,12 @@ const matchedCase = {
   pendingRiskUpdate: false,
 };
 const reply = (data: unknown) => Response.json({ success: true, data });
+
+beforeEach(() => {
+  respond("GET", "/api/correlation/cases/test-case/playbooks", () =>
+    reply({ recommendation: null, active: [] }),
+  );
+});
 
 test("expired suggestions show their status and offer no decision", async () => {
   renderApp(
@@ -187,4 +194,42 @@ test("an invalidated queue page offers a return to the first page", async () => 
   await user.click(screen.getByRole("button", { name: "Wróć na pierwszą stronę" }));
   expect(await screen.findByText("Incydent testowy")).toBeVisible();
   expect(firstPages).toBe(2);
+});
+
+test("retrying an interrupted playbook request sends the original command ID", async () => {
+  const path = "/api/correlation/cases/test-case/playbooks";
+  respond("GET", path, () =>
+    reply({
+      recommendation: {
+        definition: {
+          id: "wazuh-alert-verification",
+          version: 1,
+          title: "Weryfikacja alertu Wazuh",
+          steps: [],
+        },
+        input: {
+          alerts: [],
+          assets: [],
+          reportEvidenceIds: [],
+          riskScore: null,
+          approval: "second_person",
+        },
+        token: "preview-token",
+      },
+      active: [],
+    }),
+  );
+  const commands: unknown[] = [];
+  respond("POST", path, async (request) => {
+    commands.push(await request.json());
+    if (commands.length === 1) throw new Error("Connection lost");
+    return reply({ id: "plan-1" });
+  });
+  const { user } = renderApp(<IncidentPlaybooks path="cases/test-case" editable />, auth);
+  await user.click(await screen.findByRole("button", { name: "Przekaż do zatwierdzenia" }));
+  const retry = await screen.findByRole("button", { name: "Ponów tę samą operację" });
+  expect(screen.getByRole("button", { name: "Przekaż do zatwierdzenia" })).toBeDisabled();
+  await user.click(retry);
+  await waitFor(() => expect(commands).toHaveLength(2));
+  expect(commands[1]).toEqual(commands[0]);
 });

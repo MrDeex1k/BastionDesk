@@ -25,6 +25,8 @@ import { enqueueCorrelation, runCorrelationJob } from "../correlation/service";
 import { decodeQueueCursor } from "../correlation/pagination";
 import { decideIncidentChange } from "./incidents/commands";
 import type { LiveIdentity } from "../identity/contract";
+import { checkPlaybooks } from "../playbooks/integration";
+import { processRiskUpdate } from "../risk/store";
 
 const name = `bastiondesk-core-${crypto.randomUUID()}`;
 const password = crypto.randomUUID();
@@ -1071,6 +1073,16 @@ try {
 
 	console.log(
 		"PASS Stage 8 concurrent create, suggestions, scope, move, close/reopen and risk history",
+	);
+
+	await checkPlaybooks(
+		pool,
+		cases,
+		() => correlationCases(casePool, transaction),
+		() => processRiskUpdate(transaction),
+		a,
+		b,
+		alert,
 	);
 } finally {
 	await cleanup();
