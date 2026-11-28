@@ -19,7 +19,7 @@ sposób komunikacji, wersje, ograniczenia i model bezpieczeństwa.
 Dokument jest roadmapą produktu, planem pracy magisterskiej i punktem
 odniesienia dla przyszłych decyzji architektonicznych.
 
-## Stan implementacji — 21 listopada 2026
+## Stan implementacji po fazie 8
 
 Stan ustalono przez przegląd kodu i konfiguracji repozytorium. Wyniki testów
 w dokumentach faz są historycznymi zapisami konkretnych przebiegów, nie wynikiem
@@ -35,11 +35,13 @@ ponownego uruchomienia podczas tej aktualizacji. Wersja manifestów nadal wynosi
 | 4 — messaging | Zaimplementowana; raport zachowuje status „do odbioru” | [Realizacja](backend/phase-4-messaging.md), PostgreSQL outbox/inbox, RabbitMQ, worker LLM, retry/DLQ i OTLP. |
 | 5 — auth/gateway | Zaimplementowana, odbiór techniczny zapisany 23 września 2026 | [Runbook](backend/phase-5-identity.md), osobny auth, JWT/JWKS i mTLS. |
 | 6 — Wazuh | Odczyt alertów z Indexera zaimplementowany i sprawdzony w laboratorium | [Specyfikacja i wyniki](integrations/wazuh-stage-6-spec.md). WAZ-04 zamknięto po teście E2E na istniejącym alercie agenta Ubuntu `001`. |
-| 7 — IOC, Threat Intelligence i artefakty | Lokalna YARA i integracje TI przeszły testy w kopii roboczej brancha. Pełny odbiór otwarty. | [Wyniki weryfikacji](#wyniki-weryfikacji-fazy-7). Test AbuseIPDB na żywo odłożony do dostarczenia klucza. Ponowne użycie wyników Wazuh pozostaje otwarte. |
-| 8–12 — funkcje SOAR i wydanie | Planowane | Korelacja, playbooki, reakcja, rozszerzony LLM i badania. |
+| 7 — IOC, Threat Intelligence i artefakty | Lokalna YARA i sprawdzanie IOC scalone z `main`. | [PR #11](https://github.com/MrDeex1k/BastionDesk/pull/11) · [Wyniki weryfikacji](#wyniki-weryfikacji-fazy-7). Test AbuseIPDB na żywo oraz ponowne użycie wyników Wazuh pozostają otwarte. |
+| 8 — korelacja i ocena ryzyka | Incydenty analityczne, sugestie powiązań i wersjonowana ocena ryzyka scalone z `main`. | [PR #13](https://github.com/MrDeex1k/BastionDesk/pull/13) · [Odbiór i walidacja](integrations/stage-8-correlation-spec.md#odbiór-integracyjny). Kalibracja na oznaczonych danych SOC pozostaje otwarta. |
+| 9–12 — funkcje SOAR i wydanie | Planowane | Playbooki, reakcja, rozszerzony LLM i badania. |
 
-Bieżące ograniczenia obejmują brak lokalnego modelu assetów i IOC oraz silnika
-playbooków. Klasyfikator
+Bieżący model zasobów obejmuje agentów Wazuh potwierdzonych dla zgłoszeń,
+a wyniki TI są zapisywane dla sprawdzanych IOC. Silnik playbooków pozostaje
+planem. Klasyfikator
 zwraca wyłącznie kategorię oraz nazwę modelu, a audyt operacji nie jest jeszcze
 dziennikiem całej analizy. Redis, Prometheus i Grafana nie są częścią podstawowego
 Compose. Retencja receipts/jobów, sprzątanie osieroconych obiektów S3 oraz HA
@@ -890,6 +892,8 @@ providera nie blokuje obsługi incydentu.
 
 [Specyfikacja fazy 8](integrations/stage-8-correlation-spec.md) zawiera
 uzgodnione przepływy, reguły decyzyjne i scenariusze odbioru.
+Kod zawiera już kolejkę incydentów, wersjonowaną historię ryzyka i korelację
+w obu kierunkach. Pozostała kalibracja na danych SOC.
 
 ### Cel
 
@@ -1241,9 +1245,9 @@ rozbudowany LLM nie są konieczne do obrony, jeśli nie wspierają eksperymentu.
 
 1. Utrzymywać kontrakt UI/E2E i sprawdzić bieżące zależności przed następnym
    wydaniem; oddzielić formalne odbiory od historycznych wyników testów.
-2. Zrealizować IOC/TI i analizę artefaktów w fazie 7 w ramach checkpointu B.
-3. Dodać korelację i scoring w fazie 8, a następnie trwałe playbooki
-   suggestion/approval w fazie 9.
+2. Domknąć odbiór zewnętrznych źródeł TI i ponownego użycia wyników Wazuh
+   w fazie 7. Skalibrować progi ryzyka fazy 8 na oznaczonych danych SOC.
+3. Zrealizować trwałe playbooki suggestion/approval w fazie 9.
 4. Po testach polityk i awarii dołączyć ograniczoną reakcję oraz
    rozszerzony mediator LLM (fazy 10–11).
 

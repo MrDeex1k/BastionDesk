@@ -1,13 +1,14 @@
 # BastionDesk — backend API
 
-Stan architektury sprawdzony w kodzie 5 listopada 2026. Backendowy workspace
-uruchamiany przez Bun dostarcza trzy procesy z jednego obrazu:
+Stan architektury po fazie 8. Backendowy workspace uruchamiany przez Bun
+dostarcza cztery procesy z jednego obrazu:
 
 | Usługa Compose | Entrypoint | Odpowiedzialność |
 | --- | --- | --- |
 | `auth-service` | `src/auth/main.ts` | Elysia 2 + Better Auth: sesje, konta, organizacje, CSRF, gateway, emisja JWT i JWKS. |
-| `backend` | `src/index.ts` | NestJS Core z use case'ami Effect, hostowany przez Express; incydenty, pliki, polityki, audyt i pozostałe endpointy administracyjne. |
+| `backend` | `src/index.ts` | NestJS Core i Express. API zgłoszeń, incydentów i plików oraz zadania korelacji, oceny ryzyka i Threat Intelligence. |
 | `classifier-worker` | `src/messaging/main.ts` | Relay zadań, RabbitMQ, klasyfikacja gRPC, retry/DLQ i zapis wyniku. |
+| `yara-worker` | `src/yara/worker.ts` | Zadania skanowania, odczyt załączników z MinIO i współpraca z osobnym `yara-scanner`. |
 
 Manifesty nadal mają wersję `1.0.3`. Datowane raporty faz opisują przebiegi
 historyczne; obecne wersje zależności określają manifesty i lockfile.
@@ -48,6 +49,9 @@ backend/src/
 ├── migrations/        # jawny runner wersjonowanego SQL
 ├── messaging/         # trwałe joby, broker, worker, CLI i telemetria
 ├── wazuh/             # źródła organizacji, szyfrowanie, HTTPS i kursory
+├── correlation/       # reguły dopasowania, sugestie i kolejka PostgreSQL
+├── risk/              # wersjonowana ocena ryzyka i historia
+├── yara/              # reguły, zadania skanowania i polityka pobierania
 ├── routes/            # pozostały routing admina i helpery plików
 ├── middleware/        # weryfikacja tożsamości, rate limiting i błędy
 ├── lib/               # DB, storage, klient LLM, email i konfiguracja
@@ -67,9 +71,13 @@ PgBouncerem. Świeża baza z `database/init-sql/` również wymaga migracji:
 - `0001_core_operations`: `core_command_receipts` i `core_audit`;
 - `0002_durable_jobs`: `core_jobs`;
 - `0003_auth_jwks`: magazyn kluczy JWT;
-- `0004_wazuh_sources`: konfiguracja źródeł Wazuh i zaszyfrowane hasła.
+- `0004_wazuh_sources`: konfiguracja źródeł Wazuh i zaszyfrowane hasła;
+- `0005_yara_attachments` i `0006_ioc_enrichment`: skanowanie i sprawdzanie IOC;
+- `0007–0010`: incydenty analityczne, korelacja, ocena ryzyka i wersja kolejki.
 
-Core i worker sprawdzają 0001/0002 przed startem; auth wymaga tabeli `jwks`.
+Core i worker klasyfikacji sprawdzają `0001–0002` przed startem. Auth wymaga
+magazynu JWKS. Backend i worker YARA sprawdzają `0005`, a backend dodatkowo
+`0006–0010`.
 Instrukcje: [migracje](../database/migrations.md).
 
 Zmiana incydentu, audyt sukcesu i receipt są atomowe. Utworzenie incydentu
@@ -89,6 +97,15 @@ Indexerem organizacji przez HTTPS, korzystając z konta do odczytu indeksów
 pobiera podsumowania do tabeli, a pełny `_source` odczytuje na żądanie.
 Paginacja używa Point in Time i `search_after`.
 [Kontrakt HTTP](api.md#wazuh-api) · [Wdrożenie](../integrations/wazuh-discovery.md#wdrożenie-etapu-6).
+
+## Korelacja i ocena ryzyka
+
+Zgłoszenie pracownika i incydent analityczny mają osobne cykle obsługi.
+Incydent przechowuje powiązania ze zgłoszeniami i zwięzłe migawki alertów
+dołączonych jako dowody. Backend obsługuje trwałe kolejki korelacji i
+przeliczania ryzyka w PostgreSQL. Sugestia wymaga decyzji uprawnionego
+analityka. Historia oceny zachowuje wersję reguł i wkład sygnałów.
+[Kontrakt HTTP](api.md#api-korelacji) · [Specyfikacja fazy 8](../integrations/stage-8-correlation-spec.md).
 
 ## Klasyfikacja i obserwowalność
 

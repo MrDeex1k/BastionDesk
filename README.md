@@ -39,6 +39,14 @@ JSON-u z dokumentem w Indexerze. Kryterium WAZ-04 jest zamknięte.
 [Wyniki odbioru](docs/integrations/wazuh-stage-6-spec.md#wyniki-odbioru-w-laboratorium) ·
 [Plan rozwoju](docs/future-soar-platform.md) · [Architektura backendu](docs/backend/backend.md).
 
+Faza 7 dodaje lokalne skanowanie załączników YARA i sprawdzanie wskaźników
+w skonfigurowanych źródłach Threat Intelligence. Faza 8 dodaje kolejkę
+**Incydenty analityczne**. Analityk może utworzyć incydent z alertu Wazuh,
+powiązać z nim zgłoszenia pracowników i przejrzeć wersjonowaną ocenę ryzyka
+wraz z dowodami. Kalibracja na oznaczonych danych SOC pozostaje otwarta.
+[Skanowanie YARA](docs/integrations/yara-stage-7-attachments-spec.md) ·
+[Korelacja i ocena ryzyka](docs/integrations/stage-8-correlation-spec.md).
+
 ## TechStack
 ![TypeScript](https://img.shields.io/badge/typescript-%23007ACC.svg?style=for-the-badge&logo=typescript&logoColor=white) ![Oxc](https://img.shields.io/badge/oxc-%233451b2.svg?style=for-the-badge&logo=oxc&logoColor=white&logoSize=auto) ![Vite](https://img.shields.io/badge/vite-%23646CFF.svg?style=for-the-badge&logo=vite&logoColor=white) ![React](https://img.shields.io/badge/react-%2320232a.svg?style=for-the-badge&logo=react&logoColor=%2361DAFB) ![TailwindCSS](https://img.shields.io/badge/tailwindcss-%2338B2AC.svg?style=for-the-badge&logo=tailwind-css&logoColor=white) ![TanStack Router](https://img.shields.io/badge/TanStack_Router-FF4154?style=for-the-badge&logo=react-router&logoColor=white) ![React Query](https://img.shields.io/badge/-React%20Query-FF4154?style=for-the-badge&logo=react%20query&logoColor=white) ![Express.js](https://img.shields.io/badge/express.js-%23404d59.svg?style=for-the-badge&logo=express&logoColor=%2361DAFB) ![Bun](https://img.shields.io/badge/Bun-%23000000.svg?style=for-the-badge&logo=bun&logoColor=white)
 
@@ -55,17 +63,17 @@ Effect i RabbitMQ. Dokładne wersje określają manifesty i lockfile.
 ## Proces uruchomienia
 
 1. Wchodzimy w katalog BastionDesk.
-2. Kopiujemy `.env.example` do `.env` i zastępujemy przykładowe sekrety oraz dane dostępowe.
+2. Dla nowej instalacji kopiujemy `.env.example` do `.env` i ustawiamy
+   sekrety oraz dane dostępowe, w tym dedykowane `YARA_S3_ACCESS_KEY`
+   i `YARA_S3_SECRET_KEY`.
 3. Generujemy lokalne certyfikaty poleceniem `sh infra/tls/generate-dev-certs.sh`.
    Jeśli `POSTGRES_USER` w `.env` różni się od wartości domyślnej, przekazujemy
    tę samą wartość do generatora, np.
    `POSTGRES_USER=<wartość-z-.env> sh infra/tls/generate-dev-certs.sh`.
 4. Uruchamiamy `docker compose build`.
 5. Uruchamiamy bazę: `docker compose up -d --wait database`.
-6. Wykonujemy `plan` i `apply` migratora zgodnie z
-   [instrukcją wdrożenia](docs/infrastructure/deploy.md). Bez migracji
-   `0001_core_operations` i `0002_durable_jobs` Core/worker nie wystartują;
-   auth wymaga `0003_auth_jwks`, a integracja Wazuh wymaga `0004_wazuh_sources`.
+6. Wykonujemy `plan` i `apply` migratora do `0010_correlation_queue_revision`
+   zgodnie z [instrukcją wdrożenia](docs/infrastructure/deploy.md).
 7. Uruchamiamy `docker compose up` lub `docker compose up -d`, jeśli stack ma działać w tle.
 8. Z aplikacji korzystamy przez `http://localhost:4567` — to jedyny publiczny entrypoint stacka.
 
@@ -146,9 +154,8 @@ Repozytorium używa jednego kanonicznego rootowego `bun.lock`. Buildy Docker kor
 przez filtrowane workspace’y. Wyjątek: odizolowany probe Elysia 2 w
 `scripts/spikes/elysia2` ma własny lockfile i nie jest częścią builda produkcyjnego.
 
-Core wymaga migracji `0001_core_operations` i `0002_durable_jobs` przed startem, również
-na świeżej bazie. Auth dodatkowo wymaga `0003_auth_jwks`. Brak wymaganego
-schematu blokuje start odpowiedniej usługi.
+Przed startem stosu trzeba zastosować migracje `0001–0010`, również na
+świeżej bazie. Brak wymaganego schematu blokuje start odpowiedniej usługi.
 [Zakres Core i wyniki](docs/backend/phase-3-core.md).
 Faza 4 dodaje worker LLM, RabbitMQ po TLS, retry/DLQ i opcjonalny OTLP.
 [Uruchomienie i replay](docs/backend/messaging-runbook.md).

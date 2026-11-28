@@ -78,9 +78,9 @@ Wazuh, sugestii i oceny ryzyka mają uprawnieni członkowie zespołu analityczne
   `CORRELATION_WINDOW_HOURS` przyjmuje od 1 do 168 godzin. Ręczne powiązanie
   jest możliwe także poza tym oknem. Wyszukiwarka pokazuje ostatnie 30 dni,
   a po dokładnym ID dokumentu znajduje również starszy alert w retencji źródła.
-- Nowe zgłoszenie, potwierdzenie zasobu lub zapis incydentu z alertu zleca
-  wyszukiwanie dostępnych dopasowań w tle. Późniejsze alerty można uwzględnić
-  przez **Ponów analizę**.
+- Nowe zgłoszenie, potwierdzenie zasobu i dołączenie nowego alertu do incydentu
+  zlecają wyszukiwanie dopasowań w tle. Dotyczy to także utworzenia incydentu
+  z alertu. Późniejsze alerty w Indexerze można uwzględnić przez **Ponów analizę**.
   Automatyczna reakcja na strumień napływających alertów jest poza zakresem
   tej wersji. Niedostępność Indexera wstrzymuje odczyt z tego źródła, a sprawa
   pozostaje dostępna do ręcznej obsługi.
@@ -164,7 +164,7 @@ wyników analizy. Playbooki i aktywna reakcja należą do faz 9 i 10.
 | COR-03 | Odczyt danych i zapis decyzji są ograniczone do organizacji i roli. Pracownik widzi własne zgłoszenie. Obca organizacja, pracownik i nieuprawniony analityk nie zmieniają przypisania. Przeniesienie wymaga dostępu do obu incydentów. |
 | COR-04 | Równoległe operacje zachowują najwyżej jedno aktywne przypisanie, a przeniesienie pozostawia pełną historię. Po odpięciu ostatniego dowodu incydent istnieje i ma stan bez dowodów i oceny. |
 | COR-05 | Potwierdzony zasób lub wspólny SHA-256 w oknie tworzy sugestię. Sam wspólny IP, hostname lub użytkownik jej nie tworzy. Przypadki graniczne sprawdzają oba punkty odniesienia, opóźniony alert i ręczne powiązanie poza oknem. |
-| COR-06 | Nowe zgłoszenie i utworzenie incydentu z alertu zlecają korelację. Ponowiona dostawa nie dubluje skutku. Ręczne ponowienie uwzględnia nowy alert, zachowuje odrzucenia i nie nadpisuje ręcznych decyzji. Awaria Indexera nie blokuje triage. |
+| COR-06 | Nowe zgłoszenie, potwierdzenie zasobu i dołączenie nowego alertu zlecają korelację. Ponowiona dostawa nie dubluje skutku. Ręczne ponowienie uwzględnia nowsze alerty w Indexerze i zachowuje decyzje analityka. Awaria Indexera nie blokuje triage. |
 | COR-07 | Po wygaśnięciu dokumentu w Wazuh da się odtworzyć uzasadnienie decyzji z zapisanego minimum danych. Widoczne są źródło, czas, sygnały i wersja reguły. |
 | COR-08 | `severity`, `confidence` i `risk score` są odrębne. Sugestia wpływa na ryzyko po akceptacji. Powtórzony sygnał liczy się raz, a przypadki bez oceny sortują się po przypadkach ocenionych. |
 | COR-09 | Zmiana potwierdzonego dowodu lub jego wyniku aktualizuje ocenę otwartej sprawy z zachowaniem historii. Zamknięta sprawa zachowuje ocenę i pokazuje nowy wynik. Wznowienie wymaga powodu i przelicza ocenę. Zamknięcie sprawy nie przestawia statusów zgłoszeń. |

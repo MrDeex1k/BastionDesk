@@ -2527,7 +2527,7 @@ i `documentId`, uzyskane ze źródła aktywnej organizacji.
 | `GET /reports`, `GET /alerts`, `GET /agents` | Wyszukiwanie z opcjonalnym `query`. |
 | `GET /reports/:id` | Aktywne powiązanie, potwierdzony zasób i sugestie. |
 | `GET /alert-case` | Referencja alertu jako parametry zapytania. Zwraca jego aktywny incydent. |
-| `POST /cases` | `title`, opcjonalne `note` oraz `reportId` lub `alert`. |
+| `POST /cases` | `title`, opcjonalne `note` i co najmniej jedno z pól `reportId`, `alert`. Tytuł i notatka dotyczą nowego incydentu. |
 | `POST /links` | `reportId` i `alert`. Łączy dowody w istniejącym lub nowym incydencie. |
 | `POST /reports/:id/asset` | `sourceId` i `agentId`. Potwierdza zasób na podstawie danych aktywnego Indexera. |
 | `POST /reports/:id/refresh`, `POST /cases/:id/refresh` | Zleca ponowną korelację. |
@@ -2545,3 +2545,5 @@ Przekaż `nextCursor` kolejki jako `cursor`, a historii jako `before`.
 Po zmianie wersji kolejki odpowiedź HTTP 409 z kodem `CASE_QUEUE_CHANGED`
 oznacza, że trzeba pobrać pierwszą stronę z tymi samymi filtrami.
 Akceptacja sugestii z nieaktualną podstawą dopasowania zwraca HTTP 409.
+Zmiana źródła Wazuh podczas potwierdzania zasobu zwraca `409 WAZUH_STALE`.
+W tym przypadku ponownie wybierz agenta z aktualnego źródła.

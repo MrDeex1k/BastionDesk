@@ -2,7 +2,8 @@
 
 Schemat bieżącej aplikacji składa się z baseline w `database/init-sql/`
 oraz migracji w `database/versioned/`. Same skrypty inicjalizacji nie
-wystarczają do uruchomienia Core, workera i auth po fazie 5.
+wystarczają do uruchomienia bieżącego stosu. Przed startem zastosuj
+migracje `0001–0010`. [Procedura migracji](migrations.md).
 
 Compose używa PostgreSQL 19.0. Istniejącą bazę 18 należy przenieść zgodnie
 z [procedurą aktualizacji serwera](../infrastructure/backup.md#aktualizacja-postgresql-18-do-19).
@@ -30,7 +31,7 @@ korzysta z natywnego Bun SQL oraz `pg`, a Better Auth z własnego połączenia
 `pg.Pool` ([backend/src/lib/database.ts](../../backend/src/lib/database.ts),
 [backend/src/auth/instance.ts](../../backend/src/auth/instance.ts)).
 
-Better Auth 1.7.3 identyfikuje konto przez unikalną parę `providerId/accountId`.
+Schemat Better Auth identyfikuje konto przez unikalną parę `providerId/accountId`.
 Nowa baza nie wymaga kolumny `issuer`. Dla istniejącego schematu po 1.7.2
 przygotowano ręczny skrypt
 [`002-better-auth-1.7.3-provider-identity.sql`](../../database/migrations/002-better-auth-1.7.3-provider-identity.sql).
@@ -59,13 +60,16 @@ zweryfikować logowanie i rejestrację. Niejednoznaczne pary
 - ✅ transakcyjny audyt Core i potwierdzenia idempotentnych komend
 - ✅ trwałe zadania klasyfikacji, retry/DLQ i deduplikacja wyniku
 - ✅ magazyn kluczy JWT auth (`jwks`)
+- ✅ konfiguracja źródeł Wazuh i migawki alertów dołączonych jako dowody
+- ✅ zadania skanowania YARA i historia wyników
+- ✅ wyniki sprawdzania IOC i terminy ponownych prób
+- ✅ powiązania zgłoszeń z incydentami i wersjonowana historia ryzyka
 
-Nie jest to jeszcze schemat SOAR. Baza nie zawiera tabel alertów, zdarzeń,
-zasobów, IOC, enrichmentu TI, skanów artefaktów, scoringu ryzyka, playbooków,
-approval flow, akcji/rollbacków ani telemetryki. Te elementy są częścią
-roadmapy opisanej w [future-soar-platform.md](../future-soar-platform.md).
+Pełne dokumenty alertów przechowuje Indexer Wazuh. PostgreSQL zapisuje
+powiązania, potwierdzone zasoby i pochodzenie dowodów. Playbooki, akceptacja
+akcji i ich wycofywanie pozostają na [roadmapie](../future-soar-platform.md).
 
-## Rozszerzenia baseline po fazach 3–6
+## Rozszerzenia baseline po fazach 3–8
 
 | Migracja | Tabele / przeznaczenie |
 | --- | --- |
@@ -73,6 +77,12 @@ roadmapy opisanej w [future-soar-platform.md](../future-soar-platform.md).
 | `0002_durable_jobs` | `core_jobs`: outbox/inbox, dzierżawy, retry/DLQ i wynik klasyfikacji. |
 | `0003_auth_jwks` | `jwks`: klucze JWT Better Auth. |
 | `0004_wazuh_sources` | `wazuh_sources`: jedno źródło Wazuh na organizację z zaszyfrowanym hasłem. |
+| `0005_yara_attachments` | `yara_scan_jobs`, `yara_attachments`, `yara_attachment_history` i zestawy reguł. |
+| `0006_ioc_enrichment` | `ioc_enrichment_jobs`, `incident_ioc_enrichment`: sprawdzenia IOC powiązane ze zgłoszeniami. |
+| `0007_correlation_cases` | `soc_incidents`, `soc_evidence`, `soc_case_history`, `soc_report_assets` i trwały identyfikator źródła Wazuh. |
+| `0008_correlation_jobs` | `soc_correlation_jobs`, `soc_suggestions`: trwała korelacja i sugestie. |
+| `0009_correlation_risk` | Wynik i stan oceny w incydencie, `soc_risk_history` i `soc_risk_updates`. |
+| `0010_correlation_queue_revision` | `soc_queue_revisions`: wersja kursora kolejki w obrębie organizacji. |
 
 Rejestr `bastiondesk_meta.migrations` przechowuje historię i sumy kontrolne.
 Migracje są wymagane także na świeżej bazie; uruchamia je operator.
@@ -84,7 +94,8 @@ nie zastępują tych rozszerzeń.
 `organization_id` jest kluczem głównym i kluczem obcym do `organization(id)`
 z `ON DELETE CASCADE`. Wiersz zawiera rewizję konfiguracji, adres HTTPS,
 nazwę użytkownika, opcjonalny certyfikat CA w PEM, zaszyfrowane hasło i stan
-włączenia. Klucz AES-256-GCM jest w pliku wskazanym przez
+włączenia. Pole `source_id` zmienia się przy zmianie adresu źródła.
+Klucz AES-256-GCM jest w pliku wskazanym przez
 `WAZUH_SOURCE_KEY_FILE`. Treść i retencja alertów pozostają w Wazuh.
 [Procedura migracji i odtwarzania konfiguracji](migrations.md#rozszerzenie-etapu-6).
 
@@ -397,11 +408,9 @@ W obecnym kodzie nie ma jeszcze konfiguracji social loginów Google/Apple/Micros
 
 ## Uruchomienie
 
-Inicjalizacja produkcyjnego/localnego stacka odbywa się przez Docker Compose:
-
-```bash
-docker compose up -d
-```
+Na świeżym wolumenie uruchom bazę przez `docker compose up -d --wait database`.
+Następnie zastosuj [migracje](migrations.md) według instrukcji wdrożenia
+i uruchom cały stos przez `docker compose up -d`.
 
 Skrypty z `database/init-sql/` są wykonywane przez obraz PostgreSQL przy
 inicjalizacji pustego wolumenu danych. Przy istniejącym wolumenie zmiana pliku
@@ -425,6 +434,6 @@ konfiguracji znajdują się w
   metadane;
 - audyt zmian statusu jest realizowany triggerem bazodanowym.
 
-Pełna analiza plików, YARA, Threat Intelligence, korelacja alertów, scoring
-ryzyka, playbooki i automatyczne reakcje nie są jeszcze częścią aktualnego
-schematu.
+Historia ryzyka zachowuje dane wejściowe i wersję reguł. Kopia PostgreSQL
+obejmuje tę historię i migawki dowodów. Odtworzenie plików i dostępu do źródła
+Wazuh wymaga osobnej kopii storage i klucza szyfrowania.

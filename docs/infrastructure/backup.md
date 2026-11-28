@@ -167,6 +167,13 @@ Przykładowy restore wymaga:
 2. uruchomienia pustej lub przygotowanej docelowej bazy,
 3. odtworzenia przez `pg_restore`.
 
+Dump obejmuje zgłoszenia, incydenty analityczne, historię ryzyka i lokalne
+migawki dowodów Wazuh. Do odtworzenia załączników przygotuj kopię obiektów
+MinIO. Dostęp do zapisanej konfiguracji Wazuh wymaga zachowania klucza
+`WAZUH_SOURCE_KEY_FILE`. Po odtworzeniu starszego dumpa sprawdź plan migracji
+i zastosuj oczekujące migracje przed startem backendu.
+[Procedura migracji](../database/migrations.md).
+
 Przykładowo:
 
 ```bash

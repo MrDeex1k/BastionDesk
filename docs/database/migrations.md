@@ -3,7 +3,8 @@
 Migrator jest narzędziem uruchamianym jawnie, niezależnie od startu backendu.
 Pierwszy obsługiwany krok to adoptowanie dokładnego schematu 1.0.3: utworzenie
 `bastiondesk_meta.migrations` i zapis baseline, bez zmiany danych aplikacji.
-Po adoptowaniu runner stosuje migracje 0001–0004 dla Core, jobów, JWKS i źródeł Wazuh.
+Po adoptowaniu runner stosuje migracje `0001–0010`, od fundamentów Core i auth
+po YARA, Threat Intelligence, korelację i ocenę ryzyka.
 Nie stanowi to jeszcze wydanego upgrade do 2.0 ani obsługi dowolnego starego
 schematu. Instrukcję przejścia auth zawiera [runbook fazy 5](../backend/phase-5-identity.md).
 
@@ -15,6 +16,8 @@ schematu. Instrukcję przejścia auth zawiera [runbook fazy 5](../backend/phase-
 - `database/versioned/0001_core_operations.sql`, `0002_durable_jobs.sql`
   i `0003_auth_jwks.sql` są wymaganymi rozszerzeniami bieżącego stosu.
   `0004_wazuh_sources.sql` dodaje tabelę konfiguracji integracji Wazuh.
+  `0005–0006` dodają YARA i sprawdzanie IOC, a `0007–0010` dodają
+  incydenty analityczne, kolejki, historię ryzyka i wersjonowanie paginacji.
   Kolejne migracje otrzymują następne numery, bez luk i zmian istniejących plików.
 - `database/migrations/001-*` oraz `002-*` to historyczne ręczne korekty
   Better Auth. Runner ich nie skanuje ani nie uruchamia automatycznie.
@@ -180,7 +183,8 @@ Przed uruchomieniem backendu zastosuj `0007_correlation_cases.sql`,
 `0010_correlation_queue_revision.sql` przez `plan` i `apply`.
 Bramka startu sprawdza wpisy tych migracji. Migracje dodają incydenty, aktywne
 powiązania, historię, kolejki korelacji i ryzyka oraz trwałe identyfikatory
-istniejących źródeł Wazuh. Migracja zachowuje dotychczasowe zgłoszenia i ich
+istniejących źródeł Wazuh. Wersja kolejki unieważnia kursory po zmianie jej
+składu, statusu lub kolejności. Migracja zachowuje dotychczasowe zgłoszenia i ich
 statusy. Można je powiązać ręcznie lub zlecić korelację z ich widoku.
 Kopia PostgreSQL obejmuje tabele `soc_*` i lokalne zapisy dołączonych alertów.
 [Specyfikacja fazy 8](../integrations/stage-8-correlation-spec.md).

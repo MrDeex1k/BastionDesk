@@ -1,8 +1,8 @@
 # Deployment Guide
 
-Dokument opisuje uruchomienie bieżącego kodu po fazie 5, z manifestami nadal
-w wersji `1.0.3`. Przegląd konfiguracji: 5 listopada 2026. Procedura obejmuje
-migracje Core, trwałych zadań i JWKS oraz osobny gateway auth.
+Dokument opisuje uruchomienie kodu po fazie 8, z manifestami w wersji `1.0.3`.
+Procedura obejmuje PostgreSQL 19, migracje do `0010`, gateway auth oraz
+usługi klasyfikacji i skanowania załączników.
 
 ## Supported Mode
 
@@ -37,6 +37,8 @@ Docker Compose uruchamia następujące usługi:
 - `auth-service` - Elysia 2 + Better Auth, publiczny gateway API i wewnętrzne JWT/JWKS
 - `rabbitmq` - dostarczanie zadań przez AMQPS
 - `classifier-worker` - relay i trwała klasyfikacja incydentów
+- `yara-worker` - odczyt załączników z MinIO i obsługa zadań skanowania
+- `yara-scanner` - lokalny skaner YARA w osobnej sieci
 - `frontend` - statyczny build SPA
 - `nginx` - główny reverse proxy i punkt wejścia do aplikacji
 
@@ -70,6 +72,8 @@ Przed uruchomieniem skopiuj go do `.env` i uzupełnij co najmniej:
 - `MINIO_ROOT_PASSWORD`
 - `S3_ACCESS_KEY`
 - `S3_SECRET_KEY`
+- `YARA_S3_ACCESS_KEY` i `YARA_S3_SECRET_KEY` dla odrębnego konta MinIO.
+  Sekret workera ma co najmniej 16 znaków. Konto ma prawo odczytu załączników.
 - `SMTP_HOST`
 - `SMTP_PORT`
 - `SMTP_USER`
@@ -133,21 +137,20 @@ jako docelowe PKI. Należy przygotować certyfikaty i model zaufania dla:
 
 ## Build and Start
 
-Z katalogu głównego repo:
+Z katalogu głównego repo, po przygotowaniu `.env`:
 
 ```bash
-cp .env.example .env
 sh infra/tls/generate-dev-certs.sh
 docker compose build
 docker compose up -d --wait database
 ```
 
-Przed uruchomieniem Core, auth i workera wykonaj `plan` i `apply` zgodnie z
+Przed startem stosu zastosuj migracje `0001–0010` zgodnie z
 [instrukcją migracji](../database/migrations.md), również dla świeżej bazy.
-Core i worker wymagają `0001_core_operations` oraz `0002_durable_jobs`; bez nich
-kończą start błędem `CORE_MIGRATIONS_REQUIRED`. Auth wymaga tabeli `jwks`
-z `0003_auth_jwks`. Integracja Wazuh wymaga tabeli `wazuh_sources`
-z `0004_wazuh_sources`. Migrator jest uruchamiany przez operatora.
+Core i worker klasyfikacji sprawdzają `0001–0002`, auth wymaga magazynu JWKS
+z `0003`, a integracja Wazuh korzysta z tabeli z `0004`. Backend i worker
+YARA sprawdzają `0005`. Backend wymaga również `0006` dla zadań TI oraz
+`0007–0010` dla korelacji, oceny ryzyka i paginacji kolejki incydentów.
 
 Migrator potrzebuje bezpośredniego połączenia do PostgreSQL. Dla Compose użyj
 hosta i portu z `POSTGRES_HOST` i `POSTGRES_PORT` oraz certyfikatu klienta
@@ -158,7 +161,14 @@ w sieci Compose po przygotowaniu chronionego pliku `.env.migrator` i certyfikat�
 docker compose run --rm --no-deps --env-from-file .env.migrator \
   --volume /absolute/path/migrator:/certs/migrator:ro \
   backend bun src/migrations/cli.ts plan
-# Po weryfikacji planu uruchom to samo polecenie z apply zamiast plan.
+```
+
+Po weryfikacji planu zastosuj migracje i uruchom stos:
+
+```bash
+docker compose run --rm --no-deps --env-from-file .env.migrator \
+  --volume /absolute/path/migrator:/certs/migrator:ro \
+  backend bun src/migrations/cli.ts apply &&
 docker compose up -d
 ```
 
@@ -208,10 +218,13 @@ Po wdrożeniu warto sprawdzić:
 1. `docker compose ps` pokazuje zdrowe usługi krytyczne.
 2. Frontend otwiera się pod `http://localhost:4567`.
 3. Logowanie i Better Auth działają przez publiczny origin `http://localhost:4567`.
-4. Upload i download plików działają przez MinIO po HTTPS.
+4. Nowy załącznik przechodzi skan YARA. Plik z wynikiem bez dopasowań można
+   pobrać przez aplikację.
 5. Zapis zgłoszenia kończy się bez oczekiwania na inferencję; działający worker
    następnie zapisuje kategorię. Sondy Core/auth nie potwierdzają pracy workera.
 6. `postgres-backup` ma status `healthy`.
+7. Przy skonfigurowanym Wazuh analityk może utworzyć incydent z alertu,
+   powiązać zgłoszenie i otworzyć historię oceny ryzyka.
 
 ## Storage
 
@@ -237,6 +250,11 @@ Po zastosowaniu migracji skonfiguruj źródło w zakładce **Alerty Wazuh**
 w panelu administratora. Zmianę `WAZUH_REFRESH_INTERVAL_SECONDS` wprowadź
 przez ponowne uruchomienie backendu z nowym środowiskiem.
 [Klucz, CA, uprawnienia Indexera i test](../integrations/wazuh-discovery.md#wdrożenie-etapu-6).
+
+Backend używa `CORRELATION_WINDOW_HOURS` do ustalenia półszerokości okna
+automatycznej korelacji. Domyślna wartość to ±24 godziny, a dozwolone wartości
+to całkowite godziny od 1 do 168. Zmiana wymaga odtworzenia kontenera backendu
+z nowym środowiskiem. [Specyfikacja korelacji](../integrations/stage-8-correlation-spec.md).
 
 ## Backups and Restore
 
