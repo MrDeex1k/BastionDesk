@@ -2037,10 +2037,10 @@ Odpowiedzi Core używają `Cache-Control: private, no-store`.
 
 | Metoda i ścieżka | Dane żądania | Pole `data` w odpowiedzi |
 | --- | --- | --- |
-| `GET /api/wazuh/source` | Parametr organizacji | `source` z `enabled` i `revision` albo `null`, a także `refreshSeconds`. Administrator dodatkowo otrzymuje `settings` z adresem `origin`, `username` i publicznym `ca`, jeśli źródło istnieje. |
+| `GET /api/wazuh/source` | Parametr organizacji | `source` z `enabled`, `revision` i `sourceId` albo `null`, a także `refreshSeconds`. Administrator dodatkowo otrzymuje `settings` z adresem `origin`, `username` i publicznym `ca`, jeśli źródło istnieje. |
 | `POST /api/wazuh/source/check` | JSON konfiguracji z `revision` | `{ "verified": true }` po sprawdzeniu bez zapisu. |
-| `PUT /api/wazuh/source` | JSON konfiguracji z `revision` | `{ "enabled": true, "revision": "…" }` po sprawdzeniu i zapisaniu źródła. |
-| `PATCH /api/wazuh/source` | JSON z `revision` i `enabled` | Aktualny stan `enabled` i nowa `revision`. Włączenie ponawia test połączenia. |
+| `PUT /api/wazuh/source` | JSON konfiguracji z `revision` | `enabled: true`, `revision` i `sourceId` po sprawdzeniu i zapisaniu źródła. |
+| `PATCH /api/wazuh/source` | JSON z `revision` i `enabled` | Aktualne `enabled`, nowa `revision` i `sourceId`. Włączenie ponawia test połączenia. |
 | `DELETE /api/wazuh/source` | Parametr `revision` | `null` po usunięciu lokalnej konfiguracji. |
 | `GET /api/wazuh/alerts` | `revision` oraz opcjonalnie `level`, `from`, `to`, `cursor`, `view` | `alerts`, `cursor` i `nextCursor`. |
 | `GET /api/wazuh/alerts/detail` | `revision`, `indexName`, `documentId` | Podsumowanie alertu oraz tablice `indicators` i `fileObservations`. |
@@ -2557,20 +2557,35 @@ zatwierdzania. Klasyfikacja zasobów wymaga administratora organizacji.
 
 | Trasa pod `/api/correlation` | Parametry lub działanie |
 | --- | --- |
-| `GET /cases/:id/playbooks` | Zwraca `recommendation` z definicją, zakresem i tokenem podglądu lub `null`, a także `active` z zapisanymi planami i uprawnieniem `mayDecide`. |
+| `GET /cases/:id/playbooks` | Zwraca `recommendation` z definicją, zakresem i tokenem podglądu lub `null` oraz `active` z aktualnymi planami oczekującymi lub zatwierdzonymi i polem `mayDecide`. |
 | `POST /cases/:id/playbooks` | Przyjmuje `commandId` w formacie UUID i obiekt `command`. Zwraca `data.id` planu. |
 | `GET /assets/classification` | Przyjmuje `sourceId`, `agentId` oraz opcjonalny `revision` i zwraca `classification` lub `null`. |
 | `POST /assets/classification` | Przyjmuje ten sam klucz i `classification` równe `ordinary` albo `critical`. `revision` identyfikuje obowiązującą konfigurację Indexera. Dla zasobu odczytanego z dowodu incydentu wystarczą `sourceId` i `agentId`. |
 
+`GET /cases/:id/playbooks` wygasza przeterminowane wnioski w danym incydencie
+i unieważnia plany, których zakres lub reguła zatwierdzania uległy zmianie.
+Lista `active` pomija te plany. Gdy zakres i reguła pozostają zgodne, plan
+oczekujący pokazuje aktualną klasyfikację zasobów. `mayDecide` jest prawdziwe
+tylko dla planu oczekującego, gdy użytkownik może podjąć decyzję zgodnie z jego
+regułą zatwierdzania.
+
+`sourceId` identyfikuje źródło użyte do klasyfikacji agenta. Zachowuje wartość
+przy aktualizacji konfiguracji tego samego adresu Indexera i zmianie stanu
+włączenia. Zmiana adresu lub utworzenie źródła po usunięciu nadaje nowy
+`sourceId`. Bieżącą `revision` i `sourceId` zwraca `GET /api/wazuh/source`.
+
 W poleceniu `submit` podaj `token` z podglądu. Pozostałe polecenia wskazują
 `planId`. Polecenia `approve` i `cancel` wymagają samego identyfikatora.
 `reject` wymaga `reason`, `step` wymaga `stepId` i `value` równego `done`,
-`skipped` albo `null`, a `complete` przyjmuje `note`. Pole `command.action`
-wybiera polecenie.
+`skipped` albo `null`. Polecenie `complete` wymaga oznaczenia wszystkich
+kroków jako wykonane lub pominięte. `note` jest wymagane przy co najmniej
+jednym pominiętym kroku. Pole `command.action` wybiera polecenie.
 
 Ponowienie tego samego `commandId` z tymi samymi danymi zwraca ten sam plan.
 HTTP 409 z kodem `PLAYBOOK_PREVIEW_CHANGED`, `PLAYBOOK_EVIDENCE_BUSY` lub
 `PLAYBOOK_INACTIVE` oznacza, że widok należy odświeżyć. Kod
-`PLAYBOOK_EVIDENCE_BUSY` oznacza trwającą zmianę dowodu. Zdarzenia audytu są
-dostępne w dotychczasowej historii incydentu.
+`PLAYBOOK_EVIDENCE_BUSY` oznacza trwającą zmianę dowodu. Przy `complete`
+serwer zwraca HTTP 409 z kodem `PLAYBOOK_STEPS_INCOMPLETE`, jeśli któryś krok
+pozostaje nieoznaczony, lub `PLAYBOOK_NOTE_REQUIRED`, jeśli pominięto krok
+i brakuje notatki. Zdarzenia audytu są dostępne w historii incydentu.
 [Specyfikacja fazy 9](../integrations/stage-9-playbooks-spec.md).

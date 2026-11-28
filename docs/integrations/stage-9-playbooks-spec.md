@@ -9,11 +9,13 @@ Punktem wyjścia są [incydenty i dowody z fazy 8](stage-8-correlation-spec.md).
 
 ## Katalog i rekomendacja
 
-- Zespół projektu dostarcza z aplikacją mały katalog playbooków wersjonowany
-  w repozytorium. Definicja YAML/JSON opisuje wyzwalacz, warunki, kroki i limity
-  czasu oraz sposób kompensacji i wycofania zmian tam, gdzie mają zastosowanie.
-  SIGMA pozostaje językiem detekcji. PostgreSQL zachowuje definicję i wersję
-  użytego playbooka. Rekomendacja, plan i decyzja wskazują tę samą wersję.
+- Aplikacja dostarcza wersjonowaną [definicję JSON playbooka Wazuh](../../backend/src/playbooks/wazuh-verification.json).
+  [Schemat katalogu](../../backend/src/playbooks/catalog.ts) wymaga pól
+  `id`, `version`, `title`, `trigger`, `approvalHours` i `steps`. Kroki
+  mają unikalne identyfikatory i etykiety. Wyzwalaczem jest otwarty incydent
+  z alertami Wazuh, a termin zatwierdzenia wynosi 24 godziny. SIGMA pozostaje
+  językiem detekcji. PostgreSQL zachowuje definicję i wersję użytego
+  playbooka. Rekomendacja, plan i decyzja wskazują tę samą wersję.
 - BastionDesk automatycznie pokazuje rekomendację w szczegółach otwartego
   incydentu z co najmniej jednym aktywnie powiązanym alertem Wazuh.
   Powiązane zgłoszenia i ocena ryzyka wzbogacają uzasadnienie, gdy są dostępne.

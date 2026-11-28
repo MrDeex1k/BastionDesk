@@ -1,12 +1,12 @@
 # BastionDesk — backend API
 
-Stan architektury po fazie 8. Backendowy workspace uruchamiany przez Bun
+Stan architektury po fazie 9. Backendowy workspace uruchamiany przez Bun
 dostarcza cztery procesy z jednego obrazu:
 
 | Usługa Compose | Entrypoint | Odpowiedzialność |
 | --- | --- | --- |
 | `auth-service` | `src/auth/main.ts` | Elysia 2 + Better Auth: sesje, konta, organizacje, CSRF, gateway, emisja JWT i JWKS. |
-| `backend` | `src/index.ts` | NestJS Core i Express. API zgłoszeń, incydentów i plików oraz zadania korelacji, oceny ryzyka i Threat Intelligence. |
+| `backend` | `src/index.ts` | NestJS Core i Express. API zgłoszeń, incydentów, plików i playbooków oraz zadania korelacji, oceny ryzyka i Threat Intelligence. |
 | `classifier-worker` | `src/messaging/main.ts` | Relay zadań, RabbitMQ, klasyfikacja gRPC, retry/DLQ i zapis wyniku. |
 | `yara-worker` | `src/yara/worker.ts` | Zadania skanowania, odczyt załączników z MinIO i współpraca z osobnym `yara-scanner`. |
 
