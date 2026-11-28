@@ -7,6 +7,7 @@ const queueCursorSchema = z.object({
 	revision: z.uuid(),
 	sort: z.enum(["risk", "recent"]),
 	status: z.enum(["open", "closed"]).nullable(),
+	pending: z.literal(true).optional(),
 });
 export type QueueCursor = z.infer<typeof queueCursorSchema>;
 

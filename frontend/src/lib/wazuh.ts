@@ -2,7 +2,7 @@ import { apiFetch } from "./api";
 import type { Indicator, WazuhFileObservation } from "@/ApiModel/evidence";
 
 export interface WazuhStatus {
-  source: { enabled: boolean; revision: string } | null;
+  source: { enabled: boolean; revision: string; sourceId?: string } | null;
   refreshSeconds: number;
   settings?: { origin: string; username: string; ca: string | null };
 }

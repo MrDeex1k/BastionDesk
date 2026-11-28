@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 const root = resolve(import.meta.dir, "..");
 const wazuh = process.argv.includes("--wazuh");
 const yara = process.argv.includes("--yara");
+const playbooks = process.argv.includes("--playbooks");
 const task = process.argv.includes("--all") ? "test:e2e:all" : "test:e2e";
 const useIndexer = wazuh || Boolean(process.env.E2E_WAZUH_ORIGIN);
 if (useIndexer) {
@@ -195,6 +196,7 @@ try {
   config.services.database.volumes.push(
     `${root}/database/migrations/002-better-auth-1.7.3-provider-identity.sql:/migration.sql:ro`,
     `${root}/scripts/fixtures/phase1-account-migration.sql:/migration-fixture.sql:ro`,
+    `${root}/scripts/fixtures/phase9-playbooks.sql:/phase9-playbooks.sql:ro`,
   );
   config.services.backend.volumes.push(`${tlsDirectory}/pgbouncer:/certs/migrator:ro`, `${root}/scripts/fixtures/phase4-probe.ts:/app/backend/phase4-probe.ts:ro`);
   config.services["yara-worker"].environment.DATABASE_URL = `${env.DATABASE_URL}?sslmode=require`;
@@ -253,6 +255,9 @@ try {
     E2E_BASE_URL: baseUrl,
     E2E_MAILPIT_URL: `http://127.0.0.1:${mailPort}`,
     E2E_RUN_ID: runId,
+    E2E_PLAYBOOKS_COMPOSE_CONFIG: configFile,
+    E2E_PLAYBOOKS_COMPOSE_ENV: envFile,
+    E2E_PLAYBOOKS_COMPOSE_PROJECT: project,
     E2E_YARA_COMPOSE_CONFIG: configFile,
     E2E_YARA_COMPOSE_ENV: envFile,
     E2E_YARA_COMPOSE_PROJECT: project,
@@ -268,6 +273,8 @@ try {
   };
   if (wazuh) {
     await runBrowserTests("wazuh.spec.ts");
+  } else if (playbooks) {
+    await runBrowserTests("playbooks.spec.ts");
   } else if (yara) {
     await compose(["restart", "storage-1"]);
     await compose(["up", "-d", "--no-deps", "--wait", "--wait-timeout", "60", "storage-1"]);

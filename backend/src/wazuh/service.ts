@@ -33,7 +33,13 @@ const operationTimeoutMs = 10_000;
 const limit = 2048;
 
 function publicStatus(source?: Source) {
-	return source ? { enabled: source.enabled, revision: source.revision } : null;
+	return source
+		? {
+				enabled: source.enabled,
+				revision: source.revision,
+				sourceId: source.source_id ?? source.revision,
+			}
+		: null;
 }
 
 export function wazuhService(store: Store, refreshSeconds: number, indexer = wazuhIndexer) {

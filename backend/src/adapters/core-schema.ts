@@ -33,8 +33,9 @@ export async function assertCorrelationSchema(pool: Pick<Pool, "query"> = getPgP
 		AND to_regclass('public.soc_correlation_jobs') IS NOT NULL
 		AND to_regclass('public.soc_risk_history') IS NOT NULL
 		AND to_regclass('public.soc_queue_revisions') IS NOT NULL
+		AND to_regclass('public.soc_playbook_plans') IS NOT NULL
 		AND (SELECT count(*) FROM bastiondesk_meta.migrations
-		 WHERE id IN ('0007_correlation_cases','0008_correlation_jobs','0009_correlation_risk','0010_correlation_queue_revision'))=4 AS ready`);
+		 WHERE id IN ('0007_correlation_cases','0008_correlation_jobs','0009_correlation_risk','0010_correlation_queue_revision','0011_playbooks'))=5 AS ready`);
 	if (!result.rows[0]?.ready)
 		throw new Error(
 			"CORRELATION_MIGRATIONS_REQUIRED: run bun run db:migrate:apply before startup",

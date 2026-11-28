@@ -1,12 +1,12 @@
 # BastionDesk — backend API
 
-Stan architektury po fazie 8. Backendowy workspace uruchamiany przez Bun
+Stan architektury po fazie 9. Backendowy workspace uruchamiany przez Bun
 dostarcza cztery procesy z jednego obrazu:
 
 | Usługa Compose | Entrypoint | Odpowiedzialność |
 | --- | --- | --- |
 | `auth-service` | `src/auth/main.ts` | Elysia 2 + Better Auth: sesje, konta, organizacje, CSRF, gateway, emisja JWT i JWKS. |
-| `backend` | `src/index.ts` | NestJS Core i Express. API zgłoszeń, incydentów i plików oraz zadania korelacji, oceny ryzyka i Threat Intelligence. |
+| `backend` | `src/index.ts` | NestJS Core i Express. API zgłoszeń, incydentów, plików i playbooków oraz zadania korelacji, oceny ryzyka i Threat Intelligence. |
 | `classifier-worker` | `src/messaging/main.ts` | Relay zadań, RabbitMQ, klasyfikacja gRPC, retry/DLQ i zapis wyniku. |
 | `yara-worker` | `src/yara/worker.ts` | Zadania skanowania, odczyt załączników z MinIO i współpraca z osobnym `yara-scanner`. |
 
@@ -73,11 +73,12 @@ PgBouncerem. Świeża baza z `database/init-sql/` również wymaga migracji:
 - `0003_auth_jwks`: magazyn kluczy JWT;
 - `0004_wazuh_sources`: konfiguracja źródeł Wazuh i zaszyfrowane hasła;
 - `0005_yara_attachments` i `0006_ioc_enrichment`: skanowanie i sprawdzanie IOC;
-- `0007–0010`: incydenty analityczne, korelacja, ocena ryzyka i wersja kolejki.
+- `0007–0010`: incydenty analityczne, korelacja, ocena ryzyka i wersja kolejki;
+- `0011_playbooks`: katalog, zatwierdzanie, postęp i klasyfikacja zasobów.
 
 Core i worker klasyfikacji sprawdzają `0001–0002` przed startem. Auth wymaga
 magazynu JWKS. Backend i worker YARA sprawdzają `0005`, a backend dodatkowo
-`0006–0010`.
+`0006–0011`.
 Instrukcje: [migracje](../database/migrations.md).
 
 Zmiana incydentu, audyt sukcesu i receipt są atomowe. Utworzenie incydentu
@@ -106,6 +107,15 @@ dołączonych jako dowody. Backend obsługuje trwałe kolejki korelacji i
 przeliczania ryzyka w PostgreSQL. Sugestia wymaga decyzji uprawnionego
 analityka. Historia oceny zachowuje wersję reguł i wkład sygnałów.
 [Kontrakt HTTP](api.md#api-korelacji) · [Specyfikacja fazy 8](../integrations/stage-8-correlation-spec.md).
+
+## Playbooki i zatwierdzanie
+
+Core dobiera playbook na podstawie dowodów zapisanych w incydencie. Zmiany
+planów, powiązań dowodów i klasyfikacji zasobów używają tej samej blokady
+transakcyjnej w obrębie organizacji. PostgreSQL przechowuje wykorzystaną
+wersję definicji, dane wejściowe, terminy, decyzje i postęp checklisty.
+Zatwierdzony plan jest instrukcją do ręcznej weryfikacji.
+[Kontrakt HTTP](api.md#api-playbooków) · [Specyfikacja fazy 9](../integrations/stage-9-playbooks-spec.md).
 
 ## Klasyfikacja i obserwowalność
 

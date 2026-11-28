@@ -13,10 +13,13 @@ import {
   type CaseOperation,
 } from "@/lib/correlation";
 import { formText } from "@/lib/correlation";
+import { playbookHistoryLabels } from "@/lib/playbooks";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Card, CardHeader, CardTitle, CardContent } from "../ui/card";
 import { AlertSummary, Feedback, Search, Suggestions } from "./Controls";
+import { AssetClassification } from "./AssetClassification";
+import { IncidentPlaybooks } from "./CasePlaybooks";
 
 const levels: Record<string, string> = {
   low: "Niskie",
@@ -74,6 +77,7 @@ function listPath(query: Record<string, string>, cursor?: string) {
 function Queue() {
   const [sort, setSort] = useState(false);
   const [status, setStatus] = useState("");
+  const [pendingApproval, setPendingApproval] = useState(false);
   const [id, setId] = useState<string | null>(null);
   const paging = useCursor();
   const cases = useCorrelation<Page<Case>>(
@@ -81,9 +85,12 @@ function Queue() {
       {
         sort: sort ? "risk" : "recent",
         ...(status && { status }),
+        ...(pendingApproval && { pendingApproval: "true" }),
       },
       paging.cursor,
     ),
+    !id,
+    true,
   );
   if (id) return <CaseDetails key={id} id={id} back={() => setId(null)} />;
   return (
@@ -102,6 +109,17 @@ function Queue() {
             }}
           />
           Sortuj według ryzyka
+        </label>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={pendingApproval}
+            onChange={(event) => {
+              setPendingApproval(event.currentTarget.checked);
+              paging.reset();
+            }}
+          />
+          Oczekuje na zatwierdzenie
         </label>
         <label>
           Status{" "}
@@ -135,6 +153,9 @@ function Queue() {
                 {c.status === "open" ? "Otwarty" : "Zamknięty"} · {risk(c)} ·{" "}
                 {new Date(c.createdAt).toLocaleString("pl-PL")}
               </p>
+              {c.pendingApproval && (
+                <p className="text-sm font-medium">Oczekuje na zatwierdzenie</p>
+              )}
             </div>
             <Button variant="outline" onClick={() => setId(c.id)}>
               Otwórz incydent
@@ -300,12 +321,21 @@ export function CaseDetails({ id, back }: { id: string; back: () => void }) {
               )}
             </div>
             <Feedback error={decision.error} />
+            <IncidentPlaybooks path={path} editable={editable} />
             <section className="grid gap-2">
               <h3 className="font-semibold">Dowody</h3>
               {!c.evidence?.length && <p>Brak dowodów</p>}
               {c.evidence?.map((item) => (
                 <article key={item.id} className="grid gap-3 rounded-md border p-3">
                   {item.alert && <AlertSummary alert={item.alert} />}{" "}
+                  {role === "admin" && item.alert?.agentId && (
+                    <AssetClassification
+                      agent={{
+                        agentId: item.alert.agentId,
+                        sourceId: item.alert.sourceId,
+                      }}
+                    />
+                  )}
                   {item.reportId && <p>Zgłoszenie {item.reportId}</p>}
                   {editable && <EvidenceControls item={item} c={c} />}
                 </article>
@@ -402,7 +432,8 @@ function CaseHistory({ path }: { path: string }) {
         render={(entry) => (
           <div className="border-l pl-3">
             <p>
-              {entry.action} · {entry.actorId ?? "System"}
+              {playbookHistoryLabels[entry.action] ?? entry.action} ·{" "}
+              {entry.actorId && entry.actorId !== "system" ? entry.actorId : "System"}
             </p>
             <time dateTime={entry.createdAt}>
               {new Date(entry.createdAt).toLocaleString("pl-PL")}

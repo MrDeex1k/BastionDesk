@@ -13,6 +13,7 @@ test("Core runtime dependency graph cannot import Better Auth or auth-owned secr
 			expect(dependency.path.startsWith("@better-auth/")).toBe(false);
 			if (!dependency.path.startsWith(".")) continue;
 			const path = resolve(dirname(file), dependency.path.replace(/\.js$/, ""));
+			if (dependency.path.endsWith(".json") && existsSync(path)) continue;
 			const target = [path + ".ts", resolve(path, "index.ts")].find(existsSync);
 			if (!target) throw new Error(`Unresolved runtime module: ${path}`);
 			expect(target.includes("/src/auth/")).toBe(false);

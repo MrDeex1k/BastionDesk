@@ -19,7 +19,7 @@ sposób komunikacji, wersje, ograniczenia i model bezpieczeństwa.
 Dokument jest roadmapą produktu, planem pracy magisterskiej i punktem
 odniesienia dla przyszłych decyzji architektonicznych.
 
-## Stan implementacji po fazie 8
+## Stan implementacji po fazie 9
 
 Stan ustalono przez przegląd kodu i konfiguracji repozytorium. Wyniki testów
 w dokumentach faz są historycznymi zapisami konkretnych przebiegów, nie wynikiem
@@ -37,11 +37,12 @@ ponownego uruchomienia podczas tej aktualizacji. Wersja manifestów nadal wynosi
 | 6 — Wazuh | Odczyt alertów z Indexera zaimplementowany i sprawdzony w laboratorium | [Specyfikacja i wyniki](integrations/wazuh-stage-6-spec.md). WAZ-04 zamknięto po teście E2E na istniejącym alercie agenta Ubuntu `001`. |
 | 7 — IOC, Threat Intelligence i artefakty | Lokalna YARA i sprawdzanie IOC scalone z `main`. | [PR #11](https://github.com/MrDeex1k/BastionDesk/pull/11) · [Wyniki weryfikacji](#wyniki-weryfikacji-fazy-7). Test AbuseIPDB na żywo oraz ponowne użycie wyników Wazuh pozostają otwarte. |
 | 8 — korelacja i ocena ryzyka | Incydenty analityczne, sugestie powiązań i wersjonowana ocena ryzyka scalone z `main`. | [PR #13](https://github.com/MrDeex1k/BastionDesk/pull/13) · [Odbiór i walidacja](integrations/stage-8-correlation-spec.md#odbiór-integracyjny). Kalibracja na oznaczonych danych SOC pozostaje otwarta. |
-| 9–12 — funkcje SOAR i wydanie | Planowane | Playbooki, reakcja, rozszerzony LLM i badania. |
+| 9 — playbooki i human-in-the-loop | Zaimplementowana | Rekomendacja Wazuh, zatwierdzanie i ręczna checklista. [Specyfikacja](integrations/stage-9-playbooks-spec.md). |
+| 10–12 — reakcja, LLM i wydanie | Planowane | Kontrolowana reakcja, rozszerzony LLM i badania. |
 
-Bieżący model zasobów obejmuje agentów Wazuh potwierdzonych dla zgłoszeń,
-a wyniki TI są zapisywane dla sprawdzanych IOC. Silnik playbooków pozostaje
-planem. Klasyfikator
+Bieżący model zasobów obejmuje agentów Wazuh potwierdzonych dla zgłoszeń
+i klasyfikację ich krytyczności. Wyniki TI są zapisywane dla sprawdzanych IOC.
+Klasyfikator
 zwraca wyłącznie kategorię oraz nazwę modelu, a audyt operacji nie jest jeszcze
 dziennikiem całej analizy. Redis, Prometheus i Grafana nie są częścią podstawowego
 Compose. Retencja receipts/jobów, sprzątanie osieroconych obiektów S3 oraz HA
@@ -963,6 +964,9 @@ ponownej analizy. LLM nie jest wymagany.
 
 ## Faza 9 — playbooki i human-in-the-loop
 
+[Specyfikacja fazy 9](integrations/stage-9-playbooks-spec.md) opisuje pierwszy
+playbook, reguły zatwierdzania, cykl życia planu i scenariusze odbioru.
+
 ### Cel
 
 Przekształcić analizę w wersjonowaną rekomendację działania.
@@ -981,11 +985,12 @@ Przekształcić analizę w wersjonowaną rekomendację działania.
 
 ### Kryterium ukończenia
 
-System wybiera i przedstawia playbook, ale bez approval nie wykonuje akcji
-zewnętrznej. Analityk widzi uzasadnienie, zakres i rollback. Definicja i wersja
-playbooka oraz stan oczekiwania są trwałe w PostgreSQL. Restart, ponowiona
-decyzja, odmowa, wygaśnięcie i anulowanie mają testy; wznowienie nie powtarza
-wykonanego kroku. Uprawnienia i polityki są ponownie sprawdzane przed akcją.
+System dobiera playbook i przedstawia uzasadnienie, zakres oraz przewidywany
+skutek zatwierdzenia. Zatwierdzenie udostępnia checklistę do ręcznej weryfikacji.
+Kontrolowane wykonanie akcji zewnętrznych należy do fazy 10. Definicja, wersja
+playbooka, decyzje i postęp są trwałe w PostgreSQL. Testy obejmują restart,
+ponowioną decyzję, odmowę, wygaśnięcie, anulowanie i częściową realizację.
+System ponownie sprawdza uprawnienia i politykę przed przyjęciem decyzji.
 
 ## Faza 10 — kontrolowana active response
 
@@ -1247,8 +1252,7 @@ rozbudowany LLM nie są konieczne do obrony, jeśli nie wspierają eksperymentu.
    wydaniem; oddzielić formalne odbiory od historycznych wyników testów.
 2. Domknąć odbiór zewnętrznych źródeł TI i ponownego użycia wyników Wazuh
    w fazie 7. Skalibrować progi ryzyka fazy 8 na oznaczonych danych SOC.
-3. Zrealizować trwałe playbooki suggestion/approval w fazie 9.
-4. Po testach polityk i awarii dołączyć ograniczoną reakcję oraz
+3. Po testach polityk i awarii dołączyć ograniczoną reakcję oraz
    rozszerzony mediator LLM (fazy 10–11).
 
 [Odbiór fazy 6](integrations/wazuh-stage-6-spec.md#kryteria-odbioru) zakończono

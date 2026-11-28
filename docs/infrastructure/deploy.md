@@ -1,7 +1,7 @@
 # Deployment Guide
 
-Dokument opisuje uruchomienie kodu po fazie 8, z manifestami w wersji `1.0.3`.
-Procedura obejmuje PostgreSQL 19, migracje do `0010`, gateway auth oraz
+Dokument opisuje uruchomienie kodu po fazie 9, z manifestami w wersji `1.0.3`.
+Procedura obejmuje PostgreSQL 19, migracje do `0011`, gateway auth oraz
 usługi klasyfikacji i skanowania załączników.
 
 ## Supported Mode
@@ -145,12 +145,15 @@ docker compose build
 docker compose up -d --wait database
 ```
 
-Przed startem stosu zastosuj migracje `0001–0010` zgodnie z
+Przed startem stosu zastosuj migracje `0001–0011` zgodnie z
 [instrukcją migracji](../database/migrations.md), również dla świeżej bazy.
 Core i worker klasyfikacji sprawdzają `0001–0002`, auth wymaga magazynu JWKS
 z `0003`, a integracja Wazuh korzysta z tabeli z `0004`. Backend i worker
 YARA sprawdzają `0005`. Backend wymaga również `0006` dla zadań TI oraz
 `0007–0010` dla korelacji, oceny ryzyka i paginacji kolejki incydentów.
+Migracja `0011_playbooks` jest wymagana dla rekomendacji, zatwierdzania
+i checklist. Obieg wykorzystuje istniejącą bazę i sesje organizacji.
+[Specyfikacja fazy 9](../integrations/stage-9-playbooks-spec.md).
 
 Migrator potrzebuje bezpośredniego połączenia do PostgreSQL. Dla Compose użyj
 hosta i portu z `POSTGRES_HOST` i `POSTGRES_PORT` oraz certyfikatu klienta
