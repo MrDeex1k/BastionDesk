@@ -13,8 +13,9 @@ import { WazuhError, type wazuhSourceStore } from "../wazuh/source";
 import { CorrelationConflict, type correlationCases } from "./core-correlation-store";
 
 const pathId = z.uuid();
-const lookup = z.string().trim().max(200).default("");
-const reason = z.string().trim().min(1).max(1000);
+const text = z.string().refine((value) => !value.includes("\0"));
+const lookup = text.trim().max(200).default("");
+const reason = text.trim().min(1).max(1000);
 const historyBefore = z
 	.string()
 	.regex(/^[1-9]\d{0,18}$/)
@@ -28,13 +29,14 @@ const historyQuery = z.object({
 	kind: z.enum(["operations", "risk"]),
 	before: historyBefore.optional(),
 });
-const alertKey = alertReference
-	.pick({ indexName: true, documentId: true })
-	.extend({ revision: z.uuid() });
+const alertKey = alertReference.pick({ indexName: true, documentId: true }).extend({
+	revision: z.uuid(),
+	documentId: alertReference.shape.documentId.refine((value) => !value.includes("\0")),
+});
 const createCase = z
 	.strictObject({
-		title: z.string().trim().min(1).max(200),
-		note: z.string().trim().max(4000).optional(),
+		title: text.trim().min(1).max(200),
+		note: text.trim().max(4000).optional(),
 		reportId: z.uuid().optional(),
 		alert: alertKey.optional(),
 	})

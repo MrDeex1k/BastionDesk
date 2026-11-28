@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { screen, within } from "@testing-library/react";
 import { AlertTriage, ReportTriage } from "../../src/components/correlation/Triage";
 import { Cases } from "../../src/components/correlation/Cases";
+import { Suggestions } from "../../src/components/correlation/Controls";
 import { renderApp } from "../support/render";
 import { respond } from "../support/network";
 
@@ -46,6 +47,29 @@ const matchedCase = {
   pendingRiskUpdate: false,
 };
 const reply = (data: unknown) => Response.json({ success: true, data });
+
+test("expired suggestions show their status and offer no decision", async () => {
+  renderApp(
+    <Suggestions
+      items={[
+        {
+          id: "expired",
+          status: "expired",
+          reportId: "report-1",
+          alert,
+          confidence: 90,
+          signals: ["asset:001"],
+          version: "fixture",
+        },
+      ]}
+      open={() => {}}
+    />,
+    auth,
+  );
+  expect(await screen.findByText("Wygasła")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Zaakceptuj" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Odrzuć" })).toBeNull();
+});
 
 for (const entry of ["report", "alert"] as const) {
   test(
@@ -144,4 +168,23 @@ test("the queue pages and only fetches history when opened", async () => {
   await user.click(screen.getByText("Historia incydentu"));
   expect(await screen.findByText("created · analyst")).toBeVisible();
   expect(historyReads).toBe(1);
+});
+
+test("an invalidated queue page offers a return to the first page", async () => {
+  let firstPages = 0;
+  respond("GET", "/api/correlation/cases", (req) => {
+    if (new URL(req.url).searchParams.has("cursor"))
+      return Response.json(
+        { error: { code: "CASE_QUEUE_CHANGED", message: "Kolejka uległa zmianie." } },
+        { status: 409 },
+      );
+    firstPages++;
+    return reply({ items: [matchedCase], nextCursor: "next" });
+  });
+  const { user } = renderApp(<Cases />, auth);
+  await user.click(await screen.findByRole("button", { name: "Następna strona" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Kolejka uległa zmianie.");
+  await user.click(screen.getByRole("button", { name: "Wróć na pierwszą stronę" }));
+  expect(await screen.findByText("Incydent testowy")).toBeVisible();
+  expect(firstPages).toBe(2);
 });

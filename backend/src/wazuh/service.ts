@@ -271,11 +271,13 @@ export function wazuhService(store: Store, refreshSeconds: number, indexer = waz
 			const source = await withinDeadline(signal, () => store.get(org));
 			if (!source?.enabled) return [];
 			const sourceId = source.source_id ?? source.revision;
+			const agentId = assetSource === sourceId ? filters.agentId : undefined;
+			if (!agentId && !filters.sha256s.length) return [];
 			const remote = indexer(await withinDeadline(signal, () => sourceConnection(source)));
 			const rows = await remote.candidates(
 				{
 					...filters,
-					agentId: assetSource === sourceId ? filters.agentId : undefined,
+					agentId,
 				},
 				signal,
 			);

@@ -826,6 +826,11 @@ try {
 		ips: [],
 		users: [],
 	};
+	await pool.query(
+		`INSERT INTO wazuh_sources (organization_id, revision, origin, username, encrypted_password, source_id)
+		 VALUES ('org',gen_random_uuid(),'https://fixture.example.test','fixture','fixture',$1)`,
+		[alert.sourceId],
+	);
 	const duplicate = await Promise.all([
 		cases.create(a, { title: "Fixture", alert }),
 		cases.create(a, { title: "Fixture", alert }),
@@ -945,11 +950,58 @@ try {
 	await runCorrelationJob(pool, { correlationCandidates: async () => [] });
 	const candidate = (await cases.report("org", fresh.id)).suggestions[0];
 	assert.equal(candidate?.signals[0], "asset:001");
+	await pool.query(
+		"UPDATE wazuh_sources SET source_id=gen_random_uuid() WHERE organization_id='org'",
+	);
+	await assert.rejects(
+		() => cases.setAsset(b, fresh.id, { sourceId: alert.sourceId, agentId: "002" }),
+		(error) => error instanceof Error && "code" in error && error.code === "WAZUH_STALE",
+	);
+	assert.equal((await cases.report("org", fresh.id)).asset?.agentId, "001");
+	await pool.query("UPDATE wazuh_sources SET source_id=$1 WHERE organization_id='org'", [
+		alert.sourceId,
+	]);
 	await cases.setAsset(b, fresh.id, { sourceId: alert.sourceId, agentId: "002" });
 	assert.deepEqual((await cases.report("org", fresh.id)).suggestions, []);
 	const admin = { ...a, role: "admin" as const };
 	await assert.rejects(() => cases.decide(admin, candidate!.id, "accepted"), /Sugestia/);
 	await assert.rejects(() => cases.history("foreign", id, "risk"), /Zasób nie został znaleziony/);
+
+	const fromBoth = await cases.create(b, {
+		title: "Tytuł operatora",
+		note: "Notatka operatora",
+		reportId: fresh.id,
+		alert: { ...alert, documentId: "initial", sha256s: [] },
+	});
+	const details = await cases.detail("org", fromBoth.id);
+	assert.equal(details.title, "Tytuł operatora");
+	assert.equal(details.note, "Notatka operatora");
+	const casePool = pool;
+	const scheduled = async () =>
+		(
+			await casePool.query<{ queued: boolean }>(
+				"SELECT available_at IS NOT NULL AS queued FROM soc_correlation_jobs WHERE organization_id='org' AND case_id=$1",
+				[fromBoth.id],
+			)
+		).rows[0]?.queued;
+	const finished = async () =>
+		casePool.query(
+			"UPDATE soc_correlation_jobs SET available_at=NULL WHERE organization_id='org' AND case_id=$1",
+			[fromBoth.id],
+		);
+	for (const entry of ["link", "attachAlert"] as const) {
+		await finished();
+		const added = { ...alert, documentId: entry, sha256s: [] };
+		const attach = () =>
+			entry === "link"
+				? cases.link(b, fresh.id, added)
+				: cases.change(b, fromBoth.id, { action: "attachAlert", alert: added });
+		assert.deepEqual(await attach(), fromBoth);
+		assert.equal(await scheduled(), true);
+		await finished();
+		assert.deepEqual(await attach(), fromBoth);
+		assert.equal(await scheduled(), false);
+	}
 
 	await pool.query(`INSERT INTO soc_incidents (organization_id,title,status,created_at)
 	 SELECT 'org','Pagination fixture','closed','2025-01-01T00:00:00Z' FROM generate_series(1,105)`);
@@ -969,6 +1021,22 @@ try {
 		pageCursor = result.nextCursor;
 	} while (pageCursor);
 	assert.equal(paged.size, 105);
+	const firstQueuePage = await cases.list("org", "risk", "closed");
+	assert.ok(firstQueuePage.nextCursor);
+	const queueCursor = decodeQueueCursor(firstQueuePage.nextCursor);
+	assert.ok(queueCursor);
+	const unlisted = [...paged].find(
+		(caseId) => !firstQueuePage.items.some((item) => item.id === caseId),
+	);
+	assert.ok(unlisted);
+	await pool.query("UPDATE soc_incidents SET risk_score=75,risk_level='critical' WHERE id=$1", [
+		unlisted,
+	]);
+	await assert.rejects(
+		() => cases.list("org", "risk", "closed", queueCursor),
+		(error) => error instanceof Error && "code" in error && error.code === "CASE_QUEUE_CHANGED",
+	);
+	assert.equal((await cases.list("org", "risk", "closed")).items[0]?.id, unlisted);
 
 	await pool.query(
 		`INSERT INTO soc_case_history (organization_id,incident_id,action,actor_id)

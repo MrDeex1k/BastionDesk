@@ -1,6 +1,13 @@
 import { z } from "zod";
 
-const queueCursorSchema = z.tuple([z.number().int().min(-1).max(100), z.iso.datetime(), z.uuid()]);
+const queueCursorSchema = z.object({
+	rank: z.number().int().min(-1).max(100),
+	time: z.iso.datetime(),
+	id: z.uuid(),
+	revision: z.uuid(),
+	sort: z.enum(["risk", "recent"]),
+	status: z.enum(["open", "closed"]).nullable(),
+});
 export type QueueCursor = z.infer<typeof queueCursorSchema>;
 
 export function encodeQueueCursor(cursor: QueueCursor) {

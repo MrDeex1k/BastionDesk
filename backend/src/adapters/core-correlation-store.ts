@@ -92,6 +92,14 @@ async function writableReport(db: Db, actor: LiveIdentity, id: string) {
 	return item;
 }
 
+async function activeWazuhSource(db: Db, org: string, sourceId: string) {
+	const result = await db.query(
+		"SELECT 1 FROM wazuh_sources WHERE organization_id=$1 AND source_id::text=$2 AND enabled FOR SHARE",
+		[org, sourceId],
+	);
+	return Boolean(result.rowCount);
+}
+
 async function incident(db: Db, org: string, id: string, lock = false) {
 	const result = await db.query<Case>(
 		`SELECT ${caseFields} FROM soc_incidents WHERE organization_id=$1 AND id=$2${lock ? " FOR UPDATE" : ""}`,
@@ -179,6 +187,7 @@ async function attachAlert(db: Db, actor: LiveIdentity, caseId: string, alert: C
 		indexName: alert.indexName,
 		documentId: alert.documentId,
 	});
+	await enqueueCorrelation(db, actor.organizationId, { caseId }, true);
 }
 
 function evidenceConflict(caseId: string): never {
@@ -193,7 +202,7 @@ async function matchReportAlert(
 	actor: LiveIdentity,
 	reportId: string,
 	alert: CorrelationAlert,
-	preferredCaseId?: string | null,
+	options: { preferredCaseId?: string | null; title?: string; note?: string } = {},
 ) {
 	const org = actor.organizationId;
 	const item = await writableReport(client, actor, reportId);
@@ -201,7 +210,7 @@ async function matchReportAlert(
 		reportEvidence(client, org, reportId),
 		alertEvidence(client, org, alert),
 	]);
-	const boundCase = preferredCaseId ?? knownReport?.caseId ?? knownAlert?.caseId;
+	const boundCase = options.preferredCaseId ?? knownReport?.caseId ?? knownAlert?.caseId;
 	if (knownReport && knownReport.caseId !== boundCase) evidenceConflict(knownReport.caseId);
 	if (knownAlert && knownAlert.caseId !== boundCase) evidenceConflict(knownAlert.caseId);
 	let id: string;
@@ -212,12 +221,12 @@ async function matchReportAlert(
 		allowOpen(selected);
 		id = boundCase;
 	} else {
-		id = await create(client, actor, item.description.trim().slice(0, 200) || "Incydent");
+		const title = options.title ?? (item.description.trim().slice(0, 200) || "Incydent");
+		id = await create(client, actor, title, options.note);
 	}
 	if (!knownReport) await attachReport(client, actor, id, item);
 	if (!knownAlert) await attachAlert(client, actor, id, alert);
 	await recomputeRisk(client, org, id, "evidence-linked");
-	if (!boundCase) await enqueueCorrelation(client, org, { caseId: id });
 	return { id };
 }
 
@@ -238,26 +247,56 @@ export function correlationCases(db: Db, transaction: Transaction) {
 		) {
 			const size = 50;
 			const riskOrder = sort === "risk" ? "COALESCE(risk_score,-1)" : "(0::integer)";
-			const { rows } = await db.query<CaseRow & { cursorTime: string }>(
-				`SELECT ${caseReadFields}, to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorTime"
-				 FROM soc_incidents WHERE organization_id=$1 AND ($3::text IS NULL OR status=$3)
-				 AND ($4::timestamptz IS NULL OR (${riskOrder},created_at,id)<($2::int,$4,$5::uuid))
-				 ORDER BY ${sort === "risk" ? riskOrder + " DESC," : ""}created_at DESC,id DESC LIMIT $6`,
+			const filter = status ?? null;
+			if (cursor && (cursor.sort !== sort || cursor.status !== filter))
+				throw new DomainError("VALIDATION_ERROR");
+			const { rows } = await db.query<{
+				revision: string;
+				items: (CaseRow & { cursorTime: string; rank: number })[];
+			}>(
+				`WITH queue AS (
+				   SELECT COALESCE((SELECT revision FROM soc_queue_revisions WHERE organization_id=$1),
+				       '00000000-0000-0000-0000-000000000000'::uuid) AS revision
+				 )
+				 SELECT q.revision, COALESCE((
+				   SELECT jsonb_agg(to_jsonb(p) ORDER BY rank DESC, "createdAt" DESC,id DESC) FROM (
+				     SELECT ${caseReadFields}, ${riskOrder} AS rank,
+				       to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorTime"
+				     FROM soc_incidents WHERE organization_id=$1 AND ($3::text IS NULL OR status=$3)
+				     AND ($7::uuid IS NULL OR q.revision=$7)
+				     AND ($4::timestamptz IS NULL OR (${riskOrder},created_at,id)<($2::int,$4,$5::uuid))
+				     ORDER BY ${sort === "risk" ? riskOrder + " DESC," : ""}created_at DESC,id DESC LIMIT $6
+				   ) p
+				 ),'[]'::jsonb) AS items FROM queue q`,
 				[
 					org,
-					sort === "risk" ? (cursor?.[0] ?? -1) : 0,
-					status ?? null,
-					cursor?.[1] ?? null,
-					cursor?.[2] ?? null,
+					cursor?.rank ?? 0,
+					filter,
+					cursor?.time ?? null,
+					cursor?.id ?? null,
 					size + 1,
+					cursor?.revision ?? null,
 				],
 			);
-			const result = page(rows, size, (row) =>
-				encodeQueueCursor([row.riskScore ?? -1, row.cursorTime, row.id]),
+			const { revision, items } = rows[0]!;
+			if (cursor && cursor.revision !== revision)
+				throw new CorrelationConflict(
+					"CASE_QUEUE_CHANGED",
+					"Kolejka uległa zmianie. Wróć na pierwszą stronę.",
+				);
+			const result = page(items, size, (row) =>
+				encodeQueueCursor({
+					rank: row.rank,
+					time: row.cursorTime,
+					id: row.id,
+					revision,
+					sort,
+					status: filter,
+				}),
 			);
 			return {
 				...result,
-				items: result.items.map(({ cursorTime: _cursorTime, ...row }) => row),
+				items: result.items.map(({ cursorTime: _cursorTime, rank: _rank, ...row }) => row),
 			};
 		},
 		async detail(org: string, id: string) {
@@ -335,7 +374,8 @@ export function correlationCases(db: Db, transaction: Transaction) {
 			const org = actor.organizationId;
 			return mutate(org, async (client) => {
 				const { title, note, reportId, alert } = input;
-				if (reportId && alert) return matchReportAlert(client, actor, reportId, alert);
+				if (reportId && alert)
+					return matchReportAlert(client, actor, reportId, alert, { title, note });
 				const existing = alert
 					? await alertEvidence(client, org, alert)
 					: reportId
@@ -347,7 +387,6 @@ export function correlationCases(db: Db, transaction: Transaction) {
 				if (item) await attachReport(client, actor, id, item);
 				if (alert) await attachAlert(client, actor, id, alert);
 				await recomputeRisk(client, org, id, "created");
-				if (alert) await enqueueCorrelation(client, org, { caseId: id });
 				return { id };
 			});
 		},
@@ -370,6 +409,11 @@ export function correlationCases(db: Db, transaction: Transaction) {
 					allowWrite(actor, current.analystId);
 					allowOpen(current);
 				}
+				if (!(await activeWazuhSource(client, org, asset.sourceId)))
+					throw new CorrelationConflict(
+						"WAZUH_STALE",
+						"Źródło Wazuh się zmieniło. Wyszukaj agenta ponownie.",
+					);
 				await client.query(
 					`INSERT INTO soc_report_assets (organization_id,report_id,source_id,agent_id,actor_id)
 					 VALUES ($1,$2,$3,$4,$5) ON CONFLICT (organization_id,report_id) DO UPDATE
@@ -435,26 +479,16 @@ export function correlationCases(db: Db, transaction: Transaction) {
 				if (decision === "accepted") {
 					const existingAlert = await alertEvidence(client, org, row.alert);
 					const validSource =
-						existingAlert ||
-						(
-							await client.query(
-								"SELECT 1 FROM wazuh_sources WHERE organization_id=$1 AND source_id::text=$2 AND enabled FOR SHARE",
-								[org, row.alert.sourceId],
-							)
-						).rowCount;
+						existingAlert || (await activeWazuhSource(client, org, row.alert.sourceId));
 					const match = validSource && (await currentSuggestionMatch(client, org, row));
 					if (!match)
 						throw new CorrelationConflict(
 							"SUGGESTION_EXPIRED",
 							"Podstawa dopasowania się zmieniła. Ponów analizę.",
 						);
-					const matched = await matchReportAlert(
-						client,
-						actor,
-						row.reportId,
-						row.alert,
-						row.caseId,
-					);
+					const matched = await matchReportAlert(client, actor, row.reportId, row.alert, {
+						preferredCaseId: row.caseId,
+					});
 					await decideSuggestion(client, org, id, decision);
 					await client.query(
 						"UPDATE soc_suggestions SET decided_by=$3,decided_at=clock_timestamp(),confidence=$4,signals=$5,version=$6 WHERE organization_id=$1 AND id=$2",

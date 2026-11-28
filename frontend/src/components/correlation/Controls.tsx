@@ -125,9 +125,11 @@ export function Suggestions({
               ? "Zaakceptowana"
               : s.status === "rejected"
                 ? "Odrzucona"
-                : "Oczekuje na decyzję"}
+                : s.status === "expired"
+                  ? "Wygasła"
+                  : "Oczekuje na decyzję"}
           </p>
-          {editable && s.status !== "accepted" && (
+          {editable && (s.status === "pending" || s.status === "rejected") && (
             <div className="flex gap-2">
               <Button disabled={decision.isPending} onClick={() => decide(s.id, "accepted")}>
                 Zaakceptuj

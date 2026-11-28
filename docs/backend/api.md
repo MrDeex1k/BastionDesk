@@ -2542,4 +2542,6 @@ operacji wymagających odczytu Wazuh. [Specyfikacja fazy 8](../integrations/stag
 
 Strony kolejki i historii zwracają `data.items` i `data.nextCursor`.
 Przekaż `nextCursor` kolejki jako `cursor`, a historii jako `before`.
+Po zmianie wersji kolejki odpowiedź HTTP 409 z kodem `CASE_QUEUE_CHANGED`
+oznacza, że trzeba pobrać pierwszą stronę z tymi samymi filtrami.
 Akceptacja sugestii z nieaktualną podstawą dopasowania zwraca HTTP 409.

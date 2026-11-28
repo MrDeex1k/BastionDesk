@@ -118,6 +118,11 @@ function Queue() {
           </select>
         </label>
         <Feedback pending={cases.isPending} error={cases.error} />
+        {paging.cursor && cases.isError && (
+          <Button type="button" variant="outline" onClick={paging.reset}>
+            Wróć na pierwszą stronę
+          </Button>
+        )}
         {cases.data?.items.length === 0 && <p>Brak incydentów.</p>}
         {cases.data?.items.map((c) => (
           <div
@@ -202,6 +207,11 @@ function EvidenceControls({ item, c }: { item: Evidence; c: Case }) {
                 </select>
               </label>
               <Feedback error={choices.error} pending={choices.isPending} />
+              {paging.cursor && choices.isError && (
+                <Button type="button" variant="outline" onClick={paging.reset}>
+                  Wróć na pierwszą stronę
+                </Button>
+              )}
               <Pagination paging={paging} nextCursor={choices.data?.nextCursor} />
             </>
           )}

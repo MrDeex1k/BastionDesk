@@ -118,7 +118,9 @@ Kolejka pokazuje poziom opisowy. Opcjonalne sortowanie używa wartości liczbowe
 i umieszcza przypadki bez oceny po ocenionych. Dotychczasowa kolejność pozostaje
 domyślna do czasu kalibracji.
 
-Kolejka udostępnia filtr statusu oraz strony po 50 incydentów. Historia operacji
+Kolejka udostępnia filtr statusu oraz strony po 50 incydentów. Zmiana składu,
+statusu lub kolejności incydentów unieważnia kursory w danej organizacji.
+Widok pozwala wtedy wrócić na pierwszą stronę. Historia operacji
 i historia ocen są pobierane po rozwinięciu sekcji, po 25 wpisów.
 
 Wyjściowa wersja `soc-risk-v1` liczy trzy punkty za każdy poziom najwyższej
@@ -179,13 +181,13 @@ oznaczonych alertach SOC i kalibracja wag ryzyka pozostają do wykonania.
 
 ## Odbiór integracyjny
 
-`bun run test:core:db` stosuje migracje 0001–0009 do kopii schematu 1.0.3
+`bun run test:core:db` stosuje migracje 0001–0010 do kopii schematu 1.0.3
 i porównuje istniejące zgłoszenia i ich historię. Sprawdza też równoległe
 tworzenie incydentu, decyzje o sugestiach, izolację organizacji, powiązanie
 wielu dowodów, przeniesienie i zachowanie oceny po zamknięciu i wznowieniu.
 
 Scenariusz Flashwright WAZ-04 w Chromium sprawdza na testowym Indexerze
 utworzenie incydentu z alertu, wyszukanie dokumentu i podpięcie zgłoszenia.
-Przy alercie z ostatnich 24 godzin sprawdza również automatyczne zlecenie
+Przy alercie w skonfigurowanym oknie sprawdza również automatyczne zlecenie
 i sugestię po potwierdzeniu agenta. Testy komponentowe pokrywają obsługę
 powiązania z obu widoków.

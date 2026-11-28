@@ -4,6 +4,7 @@ import { request } from "node:https";
 import { checkServerIdentity } from "node:tls";
 import type { Page } from "@playwright/test";
 import { test, expect, api } from "./fixtures";
+import { configuredWindowMs } from "../../backend/src/correlation/rules";
 
 const origin = process.env.E2E_WAZUH_ORIGIN;
 const user = process.env.E2E_WAZUH_USER;
@@ -273,7 +274,9 @@ test("WAZ-04 agent 001 from the Indexer to the analyst, including the full JSON"
     headers: { "x-csrf-token": token, origin: new URL(csrf.url()).origin },
   });
   expect(report.ok()).toBe(true);
-  const { id: reportId } = (await report.json()).data;
+  const { id: reportId, createdAt } = (await report.json()).data;
+  const reportTimestamp = Date.parse(createdAt);
+  expect(Number.isFinite(reportTimestamp)).toBe(true);
   const reportPath = "/api/correlation/reports/" + reportId;
   const { data: candidates } = await api(
     scenario.analyst.api,
@@ -281,7 +284,7 @@ test("WAZ-04 agent 001 from the Indexer to the analyst, including the full JSON"
   );
   const selected = candidates.find((candidate: AlertKey) => candidate.documentId === hit._id);
   expect(selected).toMatchObject({ ...key, revision, agentId });
-  if (Math.abs(Date.now() - timestamp) < 24 * 60 * 60_000 - 60_000) {
+  if (Math.abs(reportTimestamp - timestamp) <= configuredWindowMs()) {
     await test.step("Confirming an agent automatically suggests a matching alert", async () => {
       await api(scenario.analyst.api, reportPath + "/asset", {
         sourceId: selected.sourceId,

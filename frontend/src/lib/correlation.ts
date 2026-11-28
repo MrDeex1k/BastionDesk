@@ -8,7 +8,7 @@ export type Agent = { sourceId: string; agentId: string; agentName?: string };
 export type Report = { id: string; description: string; createdAt: string };
 export type Suggestion = {
   id: string;
-  status: string;
+  status: "pending" | "accepted" | "rejected" | "expired";
   reportId: string;
   alert: Alert;
   confidence: number;
