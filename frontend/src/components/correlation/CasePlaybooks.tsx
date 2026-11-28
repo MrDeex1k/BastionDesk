@@ -29,16 +29,7 @@ export function IncidentPlaybooks({ path, editable }: { path: string; editable: 
       <h3 className="font-semibold">Playbooki</h3>
       <Feedback pending={result.isPending} error={result.error} />
       {active.map((plan) => (
-        <ActivePlan
-          key={plan.id}
-          plan={plan}
-          editable={editable}
-          pending={pending}
-          currentInput={
-            recommendation?.definition.id === plan.definition.id ? recommendation.input : undefined
-          }
-          run={run}
-        />
+        <ActivePlan key={plan.id} plan={plan} editable={editable} pending={pending} run={run} />
       ))}
       {recommendation && !isActive && (
         <article className="grid gap-3 rounded-md border p-3">
@@ -122,13 +113,11 @@ function ActivePlan({
   plan,
   editable,
   pending,
-  currentInput,
   run,
 }: {
   plan: Plan;
   editable: boolean;
   pending: boolean;
-  currentInput?: Plan["input"];
   run: Action;
 }) {
   return (
@@ -148,17 +137,10 @@ function ActivePlan({
           <time dateTime={plan.expiresAt}>{new Date(plan.expiresAt).toLocaleString("pl-PL")}</time>
         </p>
       )}
-      {plan.status === "pending" && currentInput && (
+      {plan.status === "pending" && (
         <p className="text-sm">Podgląd uwzględnia aktualną klasyfikację zasobów.</p>
       )}
-      <PlanPreview
-        input={
-          plan.status === "pending" && currentInput
-            ? { ...plan.input, assets: currentInput.assets }
-            : plan.input
-        }
-        version={plan.definition.version}
-      />
+      <PlanPreview input={plan.input} version={plan.definition.version} />
       {plan.status === "pending" && plan.mayDecide && (
         <div className="grid gap-2">
           <div>

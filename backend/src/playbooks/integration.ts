@@ -123,6 +123,13 @@ export async function checkPlaybooks(
 	const unclassified = await submit();
 	await changeAsset(first.agentId, "ordinary");
 	assert.equal(await planStatus(unclassified.id), "pending");
+	const compatible = (await detail(reviewer)).active[0];
+	assert.equal(compatible?.mayDecide, true);
+	assert.equal(compatible.input.approval, "second_person");
+	assert.equal(
+		compatible.input.assets.find((asset) => asset.agentId === first.agentId)?.classification,
+		"ordinary",
+	);
 	const {
 		rows: [source],
 	} = await db.query<{ revision: string }>(
@@ -142,6 +149,23 @@ export async function checkPlaybooks(
 		/Plan nie jest już aktywny/,
 	);
 	await assert.rejects(() => dispatch(owner, preview), /Zakres lub polityka uległy zmianie/);
+
+	const stale = await submit();
+	assert.equal((await detail()).active[0]?.mayDecide, true);
+	const setStoredClassification = (classification: "ordinary" | "critical") =>
+		db.query(
+			`UPDATE soc_asset_classifications SET classification=$4
+			 WHERE organization_id=$1 AND source_id=$2 AND agent_id=$3`,
+			[owner.organizationId, alert.sourceId, first.agentId, classification],
+		);
+	// Bypass the normal classification handler to exercise the stale-scope fallback on read.
+	await setStoredClassification("critical");
+	assert.equal(await planStatus(stale.id), "pending");
+	const staleRead = await detail();
+	assert.deepEqual(staleRead.active, []);
+	assert.equal(staleRead.recommendation?.input.approval, "second_person");
+	assert.equal(await planStatus(stale.id), "obsolete");
+	await setStoredClassification("ordinary");
 
 	const ordinary = await submit();
 	const approval = { action: "approve" as const, planId: ordinary.id };

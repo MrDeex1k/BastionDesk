@@ -212,7 +212,12 @@ async function detailSnapshot(db: Db, org: string, caseId: string) {
 	);
 	const snapshot = rows[0];
 	if (!snapshot) throw new DomainError("NOT_FOUND");
-	return snapshot;
+	return { ...snapshot, input: buildPlanInput(snapshot.evidence) };
+}
+
+function stalePlans(snapshot: Awaited<ReturnType<typeof detailSnapshot>>) {
+	const { active, input } = snapshot;
+	return active.filter((plan) => !input || !samePlanScope(plan.input, input));
 }
 
 async function expire(db: Db, org: string) {
@@ -293,17 +298,23 @@ export function playbookPlans({ db, mutate, incident, allowWrite, history }: Hoo
 		async detail(actor: LiveIdentity, caseId: string) {
 			const org = actor.organizationId;
 			let snapshot = await detailSnapshot(db, org, caseId);
-			if (snapshot.due) {
-				await mutate(org, (client) =>
-					client.query(
+			const needsReconciliation = stalePlans(snapshot).length > 0;
+			if (snapshot.due || needsReconciliation) {
+				await mutate(org, async (client) => {
+					await client.query(
 						`UPDATE soc_playbook_plans SET status='expired' WHERE organization_id=$1
 						 AND incident_id=$2 AND status='pending' AND expires_at <= statement_timestamp()`,
 						[org, caseId],
-					),
-				);
+					);
+					if (needsReconciliation) {
+						const current = await detailSnapshot(client, org, caseId);
+						for (const plan of stalePlans(current))
+							await endObsolete(client, org, plan.id);
+					}
+				});
 				snapshot = await detailSnapshot(db, org, caseId);
 			}
-			const input = buildPlanInput(snapshot.evidence);
+			const { input } = snapshot;
 			return {
 				recommendation: input
 					? {
@@ -312,18 +323,27 @@ export function playbookPlans({ db, mutate, incident, allowWrite, history }: Hoo
 							token: previewToken(wazuhVerification, input),
 						}
 					: null,
-				active: snapshot.active.map(({ submittedAt, expiresAt, decidedAt, ...data }) => {
-					const plan: Plan = {
-						...data,
-						submittedAt: new Date(submittedAt),
-						expiresAt: new Date(expiresAt),
-						decidedAt: decidedAt ? new Date(decidedAt) : null,
-					};
-					return {
-						...plan,
-						mayDecide: plan.status === "pending" && mayDecide(actor, plan),
-					};
-				}),
+				active: snapshot.active.flatMap(
+					({ submittedAt, expiresAt, decidedAt, ...data }) => {
+						if (!input || !samePlanScope(data.input, input)) return [];
+						const plan: Plan = {
+							...data,
+							input:
+								data.status === "pending"
+									? { ...data.input, assets: input.assets }
+									: data.input,
+							submittedAt: new Date(submittedAt),
+							expiresAt: new Date(expiresAt),
+							decidedAt: decidedAt ? new Date(decidedAt) : null,
+						};
+						return [
+							{
+								...plan,
+								mayDecide: plan.status === "pending" && mayDecide(actor, plan),
+							},
+						];
+					},
+				),
 			};
 		},
 		async change(

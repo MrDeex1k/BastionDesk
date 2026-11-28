@@ -83,8 +83,8 @@ odpowiedzi przycisk ponowienia wysyła tę samą operację z tym samym identyfik
 Po upływie terminu system odrzuca zatwierdzenie. Zdarzenie wygaśnięcia zapisuje
 przy następnym odczycie kolejki, planu lub historii albo przy zmianie stanu.
 Odczyt szczegółów pobiera dowody, klasyfikację i plany w jednej migawce
-PostgreSQL. Blokadę zapisu organizacji pobiera tylko przy wygaszaniu wniosków
-w oglądanym incydencie.
+PostgreSQL. Blokadę zapisu organizacji pobiera tylko przy wygaszaniu lub
+unieważnianiu planu w oglądanym incydencie.
 
 ## Kryteria odbioru
 
