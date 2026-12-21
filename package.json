@@ -3,7 +3,7 @@
   "version": "1.0.3",
   "private": true,
   "license": "AGPL-3.0-only",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "workspaces": [
     "frontend",
     "backend"
@@ -51,7 +51,7 @@
     "@commitlint/config-conventional": "21.3.0",
     "@oxlint/plugins": "1.98.0",
     "conventional-changelog-cli": "5.0.0",
-    "conventional-changelog-conventionalcommits": "10.4.1",
+    "conventional-changelog-conventionalcommits": "10.4.3",
     "husky": "9.1.7",
     "oxlint": "1.98.0",
     "oxlint-flat-config": "0.4.0",
